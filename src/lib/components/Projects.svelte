@@ -1,8 +1,8 @@
 <script>
-  import crashedWorld from "$lib/images/crashedWorld.png";
-  import myOty from "$lib/images/myoty.webp";
-  import poule from "$lib/images/poule.png";
-  import squiddy from "$lib/images/squiddy.png";
+  import crashedWorld from "#lib/images/crashedWorld.png";
+  import myOty from "#lib/images/myoty.webp";
+  import poule from "#lib/images/poule.png";
+  import squiddy from "#lib/images/squiddy.png";
   import ProjectCard from "./ProjectCard.svelte";
 </script>
 

@@ -1,5 +1,5 @@
 <script>
-  import { base } from "$app/paths";
+  import { resolve } from "$app/paths";
 </script>
 
 <footer>
@@ -16,8 +16,8 @@
         <img src="https://icongr.am/devicon/github-original.svg?size=24" alt="github" />
       </a>
     </div>
-  <a href="{base}/privacyPolicy">Privacy Policy</a>
-  <a href="{base}/legalNotice">Legal Notice</a>
+  <a href="{resolve('/privacyPolicy')}">Privacy Policy</a>
+  <a href="{resolve('/legalNotice')}">Legal Notice</a>
   <p> © 2024 Nguyen Minh Hanh. All rights reserved.</p>
 </footer>
 

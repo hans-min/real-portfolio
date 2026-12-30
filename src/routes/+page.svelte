@@ -1,11 +1,12 @@
 <script>
-  import ContactForm from "$lib/components/ContactForm.svelte";
-  import Landing from "$lib/components/Landing.svelte";
-  import Projects from "$lib/components/Projects.svelte";
-  import Section from "$lib/components/Section.svelte";
-  import Skills from "$lib/components/Skills.svelte";
+  import ContactForm from "#lib/components/ContactForm.svelte";
+  import Landing from "#lib/components/Landing.svelte";
+  import Projects from "#lib/components/Projects.svelte";
+  import Section from "#lib/components/Section.svelte";
+  import Skills from "#lib/components/Skills.svelte";
   import { _ } from "svelte-i18n";
-  export let form;
+  /** @type {unknown} */
+  export let form = undefined;
 </script>
 
 <Landing />

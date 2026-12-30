@@ -1,11 +1,11 @@
 <script>
   import Header from "./Header.svelte";
   import Footer from "./Footer.svelte";
-  import "chota";
+  import "chota/dist/chota.min.css";
   import "./styles.css";
   import { onMount } from "svelte";
-  import "$lib/locale/i18n";
-  import { huskyCursor } from "$lib/husky/husky-cursor.js";
+  import "#lib/locale/i18n.ts";
+  import { huskyCursor } from "#lib/husky/husky-cursor.js";
 
   onMount(() => {
     document.body.style.opacity = "1";
