@@ -44,7 +44,7 @@
       aria-label="message"
       placeholder="Hey! I'd love to talk about..."
       required
-    />
+    ></textarea>
   </label>
 
   <button type="submit">{$_("contact.send")}</button>

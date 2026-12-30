@@ -75,7 +75,7 @@ Put it once, in the root layout. Options are listed at the top of the file. `sto
 
 ## The site: hans-min/real-portfolio (looked at 30 December 2026)
 
-- SvelteKit 2, Svelte 4, TypeScript, static adapter, `chota` css. `checkJs` is on, that is why the husky file starts with `// @ts-nocheck`.
+- SvelteKit 2, Svelte 5 (components still in the older syntax), Vite 7, TypeScript, static adapter, `chota` css. `checkJs` is on, that is why the husky file starts with `// @ts-nocheck`.
 - He starts in `src/routes/+layout.svelte`, in his own `onMount(() => huskyCursor())`. Do not mix it with the other `onMount`, because his clean-up must be returned.
 - Tried in the site itself: `npm run check` 0 errors, build works, he is there on the other pages too.
 - **A push to `main` goes live by itself** (GitHub Actions to GitHub Pages). Work on a branch.
