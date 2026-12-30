@@ -5,6 +5,7 @@
   import "./styles.css";
   import { onMount } from "svelte";
   import "$lib/locale/i18n";
+  import { huskyCursor } from "$lib/husky/husky-cursor.js";
 
   onMount(() => {
     document.body.style.opacity = "1";
@@ -25,6 +26,9 @@
 
     window.addEventListener("scroll", reveal);
   });
+
+  // on its own: it returns the clean-up function that brings the normal cursor back
+  onMount(() => huskyCursor());
 
 </script>
 

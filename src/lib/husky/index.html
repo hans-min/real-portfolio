@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Husky cursor</title>
+<meta name="claude:search" content="A try-out page for an animated mouse cursor: a small cartoon husky puppy follows a black dot pointer. He walks, runs with his tongue out, tilts his head after the mouse flicks about, sits when the mouse rests, curls up and sleeps after ten quiet seconds, and taps with a paw on click. A switch makes his paws always grip the ground, so he has a top speed and has to catch up with a quick mouse. Pale blue area above, dark area below, with buttons that play every animation, and a few links and settings to test on. A desktop pet style cursor companion.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--ice:#d6e6ef;--ink:#1d2a36;--night:#1b242e;--snow:#f6fafc}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:500 16px/1.5 Nunito,ui-rounded,system-ui,sans-serif;color:var(--ink);background:var(--night)}
+section{padding:clamp(24px,5vw,56px) max(5vw,20px)}
+.ice{flex:1.7 0 auto;min-height:min(330px,60vh);background:var(--ice)}
+.night{flex:1 0 auto;background:var(--night);color:var(--snow)}
+h1{font-size:clamp(34px,6vw,52px);line-height:1.05;font-weight:800;margin:0 0 10px}
+p{margin:0;max-width:46ch}
+#now{font-weight:700;margin-top:22px;min-height:3em}
+.row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+button,input[type=text]{font:inherit;min-height:44px;border-radius:22px;border:0;padding:0 20px}
+button{background:var(--snow);color:var(--ink);font-weight:700}
+input[type=text]{background:#2b3845;color:var(--snow);width:190px}
+input[type=text]::placeholder{color:#a9b8c5}
+a{color:inherit;font-weight:700;text-underline-offset:4px}
+label{display:flex;gap:10px;align-items:center;min-height:44px}
+input[type=range]{width:130px;accent-color:#8fb4cb}
+input[type=checkbox]{width:20px;height:20px;accent-color:#8fb4cb}
+.night .row+.row{margin-top:16px}
+.show{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 18px;align-items:center;margin-bottom:26px}
+.show h2{font-size:16px;font-weight:700;margin:0}
+.show div{display:flex;flex-wrap:wrap;gap:8px}
+.show button{background:#2b3845;color:var(--snow);padding:0 16px}
+.show button:hover{background:#384859}
+.show button[aria-pressed=true]{background:var(--ice);color:var(--ink)}
+@media(max-width:560px){.show{grid-template-columns:minmax(0,1fr);gap:8px}.show div+h2{margin-top:8px}}
+#ghost{position:fixed;left:-8px;top:-8px;width:16px;height:16px;border-radius:50%;border:3px solid var(--ink);background:#fff8;box-shadow:0 0 0 2px #fff;pointer-events:none;z-index:2147483001}
+#card{position:fixed;left:-60px;top:-22px;width:120px;height:44px;border-radius:12px;background:#ffd08a;color:var(--ink);font-weight:700;display:grid;place-items:center;pointer-events:none;box-shadow:0 2px 0 #d9a552}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #5aa9d6;outline-offset:3px}
+</style>
+</head>
+<body>
+<section class="ice">
+<h1>Husky cursor</h1>
+<p>Move slowly and he walks. Move fast and he runs. Flick back and forth, then stop, and he tilts his head. Leave him and he sits, and after 10 seconds he falls asleep. Wake him after a good sleep and he stretches first. Left, right or middle click to make him tap.</p>
+<p id="now" aria-live="off">Move your mouse to call him.</p>
+</section>
+<section class="night">
+<div class="show" id="show">
+<h2>Moving</h2><div><button type="button" data-play="walk">Walk</button><button type="button" data-play="run">Run</button><button type="button" data-play="walkdown">Walk up and down</button><button type="button" data-play="rundown">Run up and down</button><button type="button" data-play="back">Walk backwards</button><button type="button" data-play="round">Come round to you</button></div>
+<h2>Resting</h2><div><button type="button" data-play="sit">Sit</button><button type="button" data-play="sleep">Fall asleep</button><button type="button" data-play="wake">Wake up</button><button type="button" data-play="what">Wait, what?</button></div>
+<h2>Paws</h2><div><button type="button" data-play="left">Left paw</button><button type="button" data-play="right">Right paw</button><button type="button" data-play="both">Both paws</button><button type="button" data-play="hold">Hold and drag</button></div>
+</div>
+<div class="row"><label for="ground"><input type="checkbox" id="ground"> Paws always grounded</label><label for="top" id="toprow" hidden>Top speed <input type="range" id="top" min="400" max="1200" step="20" value="1000"> <output id="topout" for="top">1000 px/s</output></label></div>
+<div class="row"><button type="button">A button</button><a href="#top">A link</a><input type="text" id="field" placeholder="A text field" aria-label="A text field"></div>
+<div class="row"><label for="size">Size <input type="range" id="size" min="48" max="130" value="72"></label><label for="edge"><input type="checkbox" id="edge"> White outline</label></div>
+<div class="row"><button type="button" data-play="speed">Smoothness test</button><span id="report" aria-live="polite">Runs him around for 9 seconds and measures how smoothly your computer draws him.</span></div>
+</section>
+<div id="card" data-grab hidden>Drag me</div><div id="ghost" hidden></div>
+<script type="module">
+import { huskyCursor } from './husky-cursor.js'
+const $ = id => document.getElementById(id), now = $('now')
+const says = { sit: 'Sitting', stand: 'Standing', walk: 'Walking', run: 'Running', puzzled: 'Wait, what?', sleep: 'Sleeping', wake: 'Waking up' }
+let stop, state = '', tap = '', timer, at
+
+/* the animation buttons. a ghost pointer leads him to the pale area and plays the scene there. your own mouse is ignored meanwhile, a click ends it */
+let scene = 0, playing = false, down = 0
+const spot = { x: 0, y: 0 }, frame = () => new Promise(requestAnimationFrame)
+const send = (type, more = {}) => ($('card').hidden ? document.querySelector('.ice') : $('card')).dispatchEvent(new PointerEvent(type, { clientX: spot.x, clientY: spot.y, button: -1, buttons: down, pointerType: 'mouse', bubbles: true, ...more }))
+const put = (x, y) => { spot.x = x; spot.y = y; for (const id of ['ghost', 'card']) $(id).style.transform = `translate(${x}px,${y}px)`; send('pointermove') }
+function finish() {
+  if (!playing) return
+  scene++; playing = false; if (down) { down = 0; send('pointerup') }
+  $('ghost').hidden = $('card').hidden = true
+  document.querySelectorAll('[data-play]').forEach(b => b.setAttribute('aria-pressed', false))
+  if (at) dispatchEvent(new PointerEvent('pointermove', { clientX: at[0], clientY: at[1], pointerType: 'mouse' }))
+}
+addEventListener('pointermove', e => { if (e.isTrusted) { at = [e.clientX, e.clientY]; if (playing) e.stopImmediatePropagation() } }, true)
+addEventListener('pointerdown', e => { if (e.isTrusted) { at = [e.clientX, e.clientY]; finish() } }, true)
+async function play(name) {
+  finish()
+  const ice = document.querySelector('.ice'); if (ice.getBoundingClientRect().bottom < 200) scrollTo({ top: 0 })
+  const box = ice.getBoundingClientRect(), me = ++scene, W = innerWidth, H = innerHeight, X = W * (W > 760 ? .72 : .5), Y = Math.min(box.bottom - 40, H - 60)
+  playing = true; tap = ''; clearTimeout(timer); show(); $('ghost').hidden = false; put(X, Y)
+  document.querySelectorAll('[data-play]').forEach(b => b.setAttribute('aria-pressed', b.dataset.play === name))
+  const alive = () => { if (me !== scene) throw 0 }
+  const wait = async ms => { const t0 = await frame(); while (await frame() - t0 < ms) alive() }
+  const along = async (path, ms) => { const t0 = await frame(); for (let k = 0; k < 1;) { k = Math.min(1, (await frame() - t0) / ms); alive(); put(...path(k)) } }
+  const go = (x, y, speed) => { const a = { ...spot }; return along(k => [a.x + (x - a.x) * k, a.y + (y - a.y) * k], Math.hypot(x - a.x, y - a.y) / speed * 1000 || 1) }
+  const press = async (button, ms) => { down = [1, 4, 2][button]; send('pointerdown', { button }); await wait(ms); down = 0; send('pointerup', { button }); await wait(450) }
+  const reach = Math.min(170, W * .2), high = 110, low = H - 50
+  const scenes = {
+    walk: async () => { await go(X + reach, Y, 130); await go(X - reach, Y, 130); await go(X, Y, 130) },
+    run: async () => { for (const x of [W - 60, 60, W - 60, X]) await go(x, Y, 750) },
+    // a U-turn at the bottom, so that he turns and walks up. straight back up at him, and he would walk backwards (that is the next scene but one)
+    walkdown: async () => { const r = 50, y = low - r, slow = 120 * $('size').value / 72; await go(X - r, high, 700); await wait(900); await go(X - r, y, slow); await along(k => [X - r * Math.cos(k * Math.PI), y + r * Math.sin(k * Math.PI)], r * Math.PI / slow * 1000); await go(X + r, high, slow); await wait(500) },
+    rundown: async () => { await go(X, high, 700); await wait(500); await go(X, low, 330); await go(X, high, 330); await go(X, low, 330) },
+    back: async () => { await go(X, low, 500); await wait(1100); await go(X, Math.max(high, low - 260), 75) },
+    round: async () => { await go(X, low, 600); await wait(500); await go(X, Math.max(high + 40, low - 240), 330); await wait(2600) },
+    sit: async () => { await wait(300); stop.play('sit'); await wait(4200) },
+    sleep: async () => { await wait(300); stop.play('sleep'); for (let i = 0; i < 60 && state !== 'sleep'; i++) await wait(200); await wait(5500) },
+    wake: async () => { stop.play('wake'); await wait(4900) },
+    what: async () => { for (const k of [1, -1, 1, -1, 1, 0]) await go(X + k * reach * .8, Y, 1300); await wait(2800) },
+    left: async () => { for (let i = 0; i < 3; i++) await press(0, 220) },
+    right: async () => { for (let i = 0; i < 3; i++) await press(2, 220) },
+    both: async () => { for (let i = 0; i < 3; i++) await press(1, 260) },
+    speed: smoothness,
+    hold: async () => { $('card').hidden = false; put(X, Y); await wait(500); down = 1; send('pointerdown', { button: 0 }); await wait(400); const v = 220, up = Math.max(high + 40, Y - 170); await go(X + reach, Y, v); await go(X + reach, up, v); await go(X - reach, up, v); await go(X - reach, Y, v); await go(X + reach, Y, v); await go(X, Y, v); await wait(400); down = 0; send('pointerup', { button: 0 }); await wait(600) },
+  }
+  // first how evenly the pictures come, then how long one picture takes to draw (readPixels waits until the graphics card is done)
+  async function smoothness() {
+    $('report').textContent = 'Measuring...'
+    const gaps = [], times = [], L = WebGLRenderingContext.prototype, draw = L.drawArrays, mid = a => a.sort((p, q) => p - q)[a.length >> 1] || 0
+    let last = 0, on = true, size = '', card = ''
+    const count = t => { if (last && !document.hidden) gaps.push(t - last); last = t; if (on) requestAnimationFrame(count) }
+    try {
+      requestAnimationFrame(count)
+      for (const x of [W - 80, 80, W - 80, 80, X]) await go(x, Y - (x === 80 ? 90 : 0), 800)
+      on = false
+      L.drawArrays = function (...a) { const t = performance.now(); draw.apply(this, a); this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, new Uint8Array(4)); times.push(performance.now() - t); size = this.canvas.width; card ||= this.getParameter(this.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL || this.RENDERER) }
+      await go(X - reach, Y, 500); await go(X + reach, Y, 500); await go(X, Y, 500)
+    } finally { on = false; L.drawArrays = draw }
+    const one = mid([...gaps]), late = gaps.filter(g => g > one * 1.6).length
+    $('report').textContent = `${(1000 / one).toFixed(0)} pictures a second, ${late} of ${gaps.length} late, longest wait ${Math.max(...gaps).toFixed(0)} ms. Drawing one takes ${mid([...times]).toFixed(1)} ms, at most ${Math.max(...times).toFixed(1)} ms, at ${size} x ${size} px. Screen scale ${devicePixelRatio}. ${card}`
+  }
+  try { await wait(900); await scenes[name](); await wait(300); if (me === scene) finish() } catch (e) { if (e !== 0) throw e }
+}
+const show = () => { now.textContent = [says[state], tap].filter(Boolean).join(', ') }
+function start() {
+  stop?.()
+  const before = document.querySelectorAll('canvas').length
+  stop = huskyCursor({ grounded: $('ground').checked, topSpeed: +$('top').value, size: +$('size').value, outline: $('edge').checked ? 3 : 0, contextMenu: false, onState: s => { state = s; show() } })
+  if (document.querySelectorAll('canvas').length === before) now.textContent = 'He stays away on touch screens, without WebGL, and when your system asks for reduced motion.'
+}
+document.querySelectorAll('[data-play]').forEach(b => { b.setAttribute('aria-pressed', false); b.onclick = () => stop?.play && play(b.dataset.play) })
+addEventListener('pointerdown', e => {
+  if (e.button === 0 && e.target.closest('input[type=range],[data-grab]')) { tap = 'holding on with both paws'; show(); clearTimeout(timer); return }
+  tap = ['tapping with his left paw', 'tapping with both paws', 'tapping with his right paw'][e.button] || ''
+  show(); clearTimeout(timer); timer = setTimeout(() => { tap = ''; show() }, 900)
+}, true)
+addEventListener('pointerup', e => { if (tap.startsWith('holding')) { tap = ''; show() } }, true)
+document.querySelector('a').onclick = e => e.preventDefault()
+// a new size or look needs a fresh start: he comes straight back to where the pointer is
+for (const id of ['ground', 'size', 'edge']) $(id).addEventListener('change', () => { finish(); start(); if (at) dispatchEvent(new PointerEvent('pointermove', { clientX: at[0], clientY: at[1], pointerType: 'mouse' })) })
+$('ground').addEventListener('change', () => { $('toprow').hidden = !$('ground').checked })
+$('top').addEventListener('input', () => { $('topout').textContent = $('top').value + ' px/s'; stop?.set?.({ topSpeed: +$('top').value }) })
+$('toprow').hidden = !$('ground').checked
+start()
+</script>
+</body>
+</html>
