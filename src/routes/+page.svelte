@@ -5,8 +5,9 @@
   import Section from "#lib/components/Section.svelte";
   import Skills from "#lib/components/Skills.svelte";
   import { _ } from "svelte-i18n";
-  /** @type {unknown} */
-  export let form = undefined;
+
+  /** @type {{ form?: unknown }} */
+  let { form } = $props();
 </script>
 
 <Landing />

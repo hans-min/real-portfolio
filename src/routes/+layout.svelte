@@ -7,6 +7,9 @@
   import "#lib/locale/i18n.ts";
   import { huskyCursor } from "#lib/husky/husky-cursor.js";
 
+  /** @type {{ children: import("svelte").Snippet }} */
+  let { children } = $props();
+
   onMount(() => {
     document.body.style.opacity = "1";
     // https://www.nucleiotechnologies.com/fade-in-animation-when-scroll-in-your-website/
@@ -36,7 +39,7 @@
   <Header />
   <main class="container">
     <div class="is-center is-horizontal-align">
-      <slot />
+      {@render children()}
     </div>
   </main>
   <Footer />

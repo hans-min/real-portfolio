@@ -3,9 +3,9 @@
   import { resolve } from '$app/paths'
   import LocaleSelector from "#lib/components/LocaleSelector.svelte";
 
-  export let items: string[] = ["about", "skills", "projects", "contact"];
+  const items = ["about", "skills", "projects", "contact"];
 
-  let activeItem = items[0]; // default active item
+  let activeItem = $state(items[0]); // default active item
   function setActiveItem(name: string) {
     activeItem = name;
   }
@@ -19,7 +19,7 @@
           <a
             href="{resolve('/')}#{$_(`sections.${item}`)}"
             class={item === activeItem ? "active" : ""}
-            on:click={() => setActiveItem(item)}
+            onclick={() => setActiveItem(item)}
           >
             {$_(`sections.${item}`)}
           </a>

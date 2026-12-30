@@ -1,12 +1,17 @@
 <script lang="ts">
-  export let projectName;
-  export let link: string|null = null;
-  export let workplace;
-  export let imgSrc;
-  export let altText;
-  export let descLocaleName;
-  export let toolsUsed;
   import { _ } from 'svelte-i18n';
+
+  interface Props {
+    projectName: string;
+    link?: string | null;
+    workplace: string;
+    imgSrc: string;
+    altText: string;
+    descLocaleName: string;
+    toolsUsed: string;
+  }
+
+  let { projectName, link = null, workplace, imgSrc, altText, descLocaleName, toolsUsed }: Props = $props();
 </script>
 
 <div class="row fadeIn addMargin">

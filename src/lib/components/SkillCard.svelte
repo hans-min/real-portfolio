@@ -1,7 +1,5 @@
 <script lang="ts">
-  export let skill;
-  export let imgName;
-  export let size = "50";
+  let { skill, imgName, size = "50" }: { skill: string; imgName: string; size?: string } = $props();
 </script>
 
 <div class="card">
