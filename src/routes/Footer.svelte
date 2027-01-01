@@ -1,5 +1,7 @@
 <script>
   import { resolve } from "$app/paths";
+  import github from "#lib/images/github.svg";
+  import linkedin from "#lib/images/linkedin.svg";
 </script>
 
 <footer>
@@ -7,13 +9,13 @@
   <div>
       <a href="https://www.linkedin.com/in/hanjismin/">
         <img
-          src="https://icongr.am/devicon/linkedin-original.svg?size=24"
-          alt="linkedIn"
+          src={linkedin}
+          alt="linkedIn" width="24" height="24"
         />
       </a>
       &nbsp;
       <a href="https://github.com/hans-min">
-        <img src="https://icongr.am/devicon/github-original.svg?size=24" alt="github" />
+        <img src={github} alt="github" width="24" height="24" />
       </a>
     </div>
   <a href="{resolve('/privacyPolicy')}">Privacy Policy</a>

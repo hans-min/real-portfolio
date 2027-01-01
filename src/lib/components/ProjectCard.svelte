@@ -1,62 +1,64 @@
 <script lang="ts">
-  import { _ } from 'svelte-i18n';
-
   interface Props {
     projectName: string;
     link?: string | null;
     workplace: string;
     imgSrc: string;
     altText: string;
-    descLocaleName: string;
+    description: string;
     toolsUsed: string;
   }
 
-  let { projectName, link = null, workplace, imgSrc, altText, descLocaleName, toolsUsed }: Props = $props();
+  let { projectName, link = null, workplace, imgSrc, altText, description, toolsUsed }: Props = $props();
 </script>
 
-<div class="row fadeIn addMargin">
-  <div class="col">
+<article class="fadeIn">
+  <div>
     <a class="subTitle" href={link} target="_blank">{projectName}</a>
-    <p class="workplace">{workplace}</p>
-    <p class="projectDescription">
-      {$_(`projectsDescription.${descLocaleName}`)}
-    </p>
-    <div class="button">{toolsUsed}</div>
+    <p class="workplace">{workplace}, {toolsUsed}</p>
+    <p>{description}</p>
   </div>
-  <a class="col is-center" href={link} target="_blank">
-    <img class="thumbnail" src={imgSrc} alt={altText} />
+  <a href={link} target="_blank" tabindex="-1" aria-hidden="true">
+    <img src={imgSrc} alt={altText} />
   </a>
-</div>
+</article>
 
 <style>
-  .addMargin {
-    margin-bottom: 4em;
+  article {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 2.4rem clamp(2.4rem, 5vw, 6.4rem);
+    align-items: center;
+    margin-bottom: clamp(4.8rem, 7vw, 9.6rem);
+  }
+  /* every second picture on the left */
+  article:nth-child(even) > div {
+    order: 1;
+  }
+  .subTitle {
+    font-family: var(--display);
+    font-size: clamp(3.52rem, 4.5vw, 5.76rem);
+    line-height: 1;
+    color: inherit;
   }
   .workplace {
-    font-size: 0.9em;
+    margin: 0.64rem 0 1.6rem;
+    color: var(--tongue);
+  }
+  img {
+    display: block;
+    width: 100%;
+    max-height: 38.4rem;
+    object-fit: contain;
+    border-radius: 0.8rem;
   }
 
-  .subTitle {
-    font-size: 1.3em;
-    font-weight: bold;
-  }
-
-  .thumbnail {
-    width: 15em;
-    border-radius: 0.5em;
-  }
-
-  .button {
-    background-color: #ff906b;
-    border-radius: 1em;
-    padding: auto 0.5em;
-    margin: 0;
-    display: inline-block;
-  }
-
-  @media (max-width: 600px) {
-    .thumbnail {
-      width: 100%;
+  @media (max-width: 700px) {
+    article {
+      grid-template-columns: 1fr;
+    }
+    article:nth-child(even) > div {
+      order: 0;
     }
   }
 </style>

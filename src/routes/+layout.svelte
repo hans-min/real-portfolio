@@ -4,7 +4,7 @@
   import "chota/dist/chota.min.css";
   import "./styles.css";
   import { onMount } from "svelte";
-  import "#lib/locale/i18n.ts";
+  import { page } from "$app/state";
   import { huskyCursor } from "#lib/husky/husky-cursor.js";
 
   /** @type {{ children: import("svelte").Snippet }} */
@@ -35,21 +35,28 @@
 
 </script>
 
-<div>
+<div class="page">
   <Header />
-  <main class="container">
-    <div class="is-center is-horizontal-align">
-      {@render children()}
-    </div>
-  </main>
+  {#if page.route.id === "/"}
+    <!-- the home page runs to the edges of the window -->
+    <main>{@render children()}</main>
+  {:else}
+    <main class="container text">{@render children()}</main>
+  {/if}
   <Footer />
 </div>
 
 <style>
-  div {
-    flex: 1;
+  .page {
     display: flex;
     flex-direction: column;
-    margin: 1rem;
+    min-height: 100vh;
+  }
+  main {
+    flex: 1;
+  }
+  .text {
+    width: 100%;
+    padding: 3.2rem var(--gutter);
   }
 </style>

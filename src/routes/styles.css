@@ -1,7 +1,35 @@
+@font-face {
+  font-family: "Bebas Neue";
+  src: url("../lib/fonts/bebas-neue.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../lib/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
 :root {
   /* --bg-secondary-color: #ff3e00; */
   --color-primary: #4075a6;
   --grid-maxWidth: 80rem;
+
+  --display: "Bebas Neue", Impact, sans-serif;
+  --font-family-sans: "JetBrains Mono", ui-monospace, monospace;
+
+  --ice: #e9f1f7;
+  --ink: #17212e;
+  --night: #1b2839;
+  --moon: #dce7f0;
+  --tongue: #f18b96; /* the husky's tongue, the only warm colour */
+
+  --font-color: var(--ink);
+  --header: 6.4rem;
+  --gutter: clamp(2rem, 4vw, 6.4rem);
+  /* the satellite map: as wide as the window, wider than it on a phone */
+  --map-width: max(100vw, 120vh);
+  --map-width: max(100vw, 120lvh);
 }
 
 html {
@@ -9,22 +37,8 @@ html {
 }
 
 body {
-  --color-bg-0: rgb(202, 216, 228);
-  --color-bg-1: hsl(209, 36%, 86%);
-  --color-bg-2: hsl(224, 44%, 95%);
   min-width: 320px;
-  background-attachment: fixed;
-  background-image: radial-gradient(
-      50% 50% at 50% 50%,
-      rgba(255, 255, 255, 0.75) 0%,
-      rgba(255, 255, 255, 0) 100%
-    ),
-    linear-gradient(
-      180deg,
-      var(--color-bg-0) 0%,
-      var(--color-bg-1) 15%,
-      var(--color-bg-2) 50%
-    );
+  background: var(--ice);
   opacity: 0;
   transition: opacity 0.5s;
 }

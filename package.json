@@ -27,8 +27,5 @@
   "type": "module",
   "imports": {
     "#lib/*": "./src/lib/*"
-  },
-  "dependencies": {
-    "svelte-i18n": "^4.0.0"
   }
 }
