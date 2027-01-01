@@ -11,13 +11,14 @@ class S(http.server.SimpleHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "text/javascript" if js else "text/html"); self.end_headers(); self.wfile.write(body)
 START = "async o => { const m = await import('/dog.js'); window.states = []; window.dog = m.huskyCursor({ onState: s => states.push(s), ...o }); return document.querySelectorAll('html > canvas').length }"
 WHERE = "() => { const c = document.querySelector('html > canvas'); if (!c) return null; const r = c.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, getComputedStyle(c).visibility, r.width] }"
-SEEN = """() => new Promise(done => requestAnimationFrame(() => { const c = document.querySelector('html > canvas'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; const g = k.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, k.width, k.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 200; done(n / (k.width * k.height)) }))"""
+# resting he only draws every other frame, and in between his canvas reads as empty although the screen keeps the picture. so: the best of six frames
+SEEN = """async () => { const c = document.querySelector('html > canvas'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; const g = k.getContext('2d', { willReadFrequently: true }); let best = 0; for (let f = 0; f < 6; f++) await new Promise(done => requestAnimationFrame(() => { g.clearRect(0, 0, k.width, k.height); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, k.width, k.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 200; best = Math.max(best, n / (k.width * k.height)); done() })); return best }"""
 
 def main():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), S); threading.Thread(target=srv.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{srv.server_port}/"; bad = []
     with sync_playwright() as pw:
         for name in sys.argv[1:] or ["chromium", "firefox", "webkit"]:
-            args = dict(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"]) if name == "chromium" else dict(firefox_user_prefs={"webgl.force-enabled": True, "webgl.enable-software-backend": True, "gfx.x11-egl.force-enabled": True, "ui.primaryPointerCapabilities": 6, "ui.allPointerCapabilities": 6}) if name == "firefox" else {}
+            args = dict(args=["--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"]) if name == "chromium" else dict(firefox_user_prefs={"webgl.force-enabled": True, "webgl.enable-software-backend": True, "gfx.x11-egl.force-enabled": True, "ui.primaryPointerCapabilities": 6, "ui.allPointerCapabilities": 6}) if name == "firefox" else {}
             b = getattr(pw, name).launch(**args); print("\n" + name, b.version)
             def check(what, ok, info=""):
                 print(flush=True, *[("ok    " if ok else "FAIL  ") + what + (f"   ({info})" if info != "" else "")])

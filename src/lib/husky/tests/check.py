@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 HERE = pathlib.Path(__file__).resolve().parent.parent
 ANCHOR = "    const now = puzzled > 0 ?"
 LOG = """    ;(window.L = window.L || []).push({ x, y, mx: mouse[0], my: mouse[1], yaw, run: s.run, sit: s.sit, nap, asleep, charge: s.charge,
-      march: s.trot, headOn: s.headOn, feet: s.feet.map(f => [...f]), taps: s.paws.map(p => p.on), puzzled: puzzled > 0, chest: pose(s).chest[1], tap: s.tap })
+      march: s.trot, headOn: s.headOn, feet: s.feet.map(f => [...f]), taps: s.paws.map(p => p.on), puzzled: puzzled > 0, chest: pose(s).chest[1], pins: paw.map(p => p.u === 1 ? [...p.pin] : null), tap: s.tap, legs: pose(s).L })
 """
 CLOCK = """
 let T = 0, q = []
@@ -75,7 +75,7 @@ def main():
 
     with sync_playwright() as pw:
         b = pw.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"])
-        for mode, opt in (("grounded off", "{}"), ("grounded on ", "{ grounded: true }")):
+        for mode, opt in (("grounded off", "{ grounded: false }"), ("grounded on ", "{ grounded: true }")):
             if a.mode and a.mode != mode.split()[1]: continue
             new = lambda start=(700, 360): Dog(b, srv.server_port, opt, start)
             pic = lambda d, n: a.shots and d.shot(f"{a.shots}/{mode.strip().replace(' ', '-')}-{n}.png")
@@ -84,6 +84,52 @@ def main():
             for px, want in ((250, 0), (550, 1)):
                 d = new((150, 400)); d.log(); d.move((150 + px * 2, 400), 2); L = d.log()[40:]
                 check(f"sideways at {px} px/s he {'runs' if want else 'walks'}", abs(share(L, runs) - want) < .1, f"runs {share(L, runs):.0%}"); pic(d, f"side-{px}"); d.close()
+            if mode == "grounded off":
+                d = new((100, 400)); d.log(); d.move((1360, 400), 1.8); L = d.log()[45:]
+                down = [[r["legs"][i * 9 + 7] < .135 for r in L] for i in range(4)]; lands = [{k for k in range(1, len(L)) if p[k] and not p[k - 1]} for p in down]
+                air = 1 - share(list(zip(*down)), any); behind = min(r["legs"][i * 9 + 6] - r["legs"][i * 9] for r in L for i in (2, 3))
+                check("running sideways: front paws land one after the other, he is not in the air for long, back paws stay under him", lands[0] and lands[1] and not lands[0] & lands[1] and air < .4 and behind > -.55,
+                      f"in the air {air:.0%}, a back paw is at most {-behind:.2f} behind his hip"); pic(d, "gallop"); d.close()
+                worst = 0
+                for k in range(6):          # six moments of the stride
+                    d = new((150, 400)); d.move((800 + 12 * k, 400), 1.9); d.log(); d.move((300, 400), 1.2); L = d.log()
+                    turning = [r for q, r in zip(L, L[1:]) if abs(math.remainder(r["yaw"] - q["yaw"], math.tau)) > .08]
+                    worst = max([worst] + [math.hypot(r["legs"][i * 9 + 6] - r["legs"][i * 9], r["legs"][i * 9 + 8] - r["legs"][i * 9 + 2]) for r in turning for i in range(4)]); d.close()
+                check("whipping round, no leg is pulled out long behind him", worst < .56, f"a paw is at most {worst:.2f} from under his hip or shoulder")
+                trail = []
+                for px in (250, 360, 480):
+                    for k in range(4):
+                        d = new((300, 400)); d.move((800 + 20 * k, 400), (500 + 20 * k) / px); d.log(); d.move((800 + 20 * k - px * .8, 400), .8); L = d.log()
+                        out = next(i for i, r in enumerate(L) if math.sin(r["yaw"]) < -.97)
+                        trail.append(max(math.dist(r["legs"][i * 9:i * 9 + 3], r["legs"][i * 9 + 6:i * 9 + 9]) for r in L[out:out + 14] for i in (2, 3))); d.close()
+                check("   and none trails as he sets off again", sum(trail) / len(trail) < .85, f"his longest back leg is {sum(trail) / len(trail):.2f} on average, {max(trail):.2f} at worst")
+                taps = []
+                for px in (250, 360):
+                    for k in range(4):
+                        d = new((300, 400)); d.move((800 + 20 * k, 400), (500 + 20 * k) / px); d.log(); d.move((800 + 20 * k - px * 1.1, 400), 1.1); L = d.log()
+                        out = next(i for i, r in enumerate(L) if math.sin(r["yaw"]) < -.9); up = [[r["legs"][i * 9 + 7] > .15 for r in L[out:out + 24]] for i in (2, 3)]
+                        taps.append(sum(a and not b for u in up for a, b in zip(u, u[1:]))); d.close()
+                check("   and he steps off in rhythm, he does not shuffle", sum(taps) / len(taps) < 3.6, f"his back paws land {sum(taps) / len(taps):.1f} times in 0.4 s")
+                d = new((1000, 400)); d.move((500, 400), 1); d.log(); d.move((980, 400), 1); L = d.log(); d.close()
+                check("turning round at a run, he keeps running", share(L, runs) == 1, f"runs {share(L, runs):.0%} of the time")
+
+            else:
+                slid, least, ran = 0, 4, []
+                for px in (250, 360, 480, 700):
+                    for k in range(3):
+                        d = Dog(b, srv.server_port, "{}", (1100, 400)); d.move((500 - 20 * k, 400), (600 + 20 * k) / px); d.log(); d.move((500 - 20 * k + px * .9, 400), .9); L = d.log(); d.close()          # no options: this is how he is on the site
+                        slid = max([slid] + [math.dist(p, q) for r, n in zip(L, L[1:]) for p, q in zip(r["pins"], n["pins"]) if p and q]); least = min(least, min(sum(p is not None for p in r["pins"]) for r in L))
+                        if px > 400: ran.append(share(L, runs))
+                check("without options, turning round at any speed: a landed paw never slides, one is always down, a turn does not end his run", slid < .01 and least > 0 and min(ran) == 1, f"slides {slid * 35:.1f} px, at least {least} down, runs {min(ran):.0%}")
+
+            few, drag = 99, 0
+            for way in ((0, -1), (0, 1), (.7, -.7), (.7, .7)):
+                for px in (110, 150):
+                    d = new((500, 700 if way[1] < 0 else 120)); d.move((500 + way[0] * px, d.at[1] + way[1] * px), 1); d.log(); d.move((d.at[0] + way[0] * px * 2, d.at[1] + way[1] * px * 2), 2); L = d.log(); d.close()
+                    few = min([few] + [sum(p[i] is None and q[i] is not None for p, q in zip([r["pins"] for r in L], [r["pins"] for r in L[1:]])) for i in range(4)])
+                    drag = max([drag] + [math.dist(p, q) for r, n in zip(L, L[1:]) for p, q in zip(r["pins"], n["pins"]) if p and q])
+            check("slowly up, down and on a diagonal: every paw takes its steps, none is dragged along", few >= 3 and drag < .01, f"each paw lands at least {few} times in 2 s, slides {drag * 35:.1f} px")
+
             for px, want in ((110, 0), (260, 1)):
                 d = new((700, 100)); d.log(); d.move((700, 100 + px * 2.2), 2.2); L = d.log()[45:]
                 check(f"down at {px} px/s he {'runs' if want else 'steps left, right'}", abs(share(L, runs) - want) < .1 and (want or share(L, lambda r: r["march"] > .8) > .9), f"runs {share(L, runs):.0%}")

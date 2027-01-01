@@ -34,6 +34,11 @@ input[type=checkbox]{width:20px;height:20px;accent-color:#8fb4cb}
 .show button:hover{background:#384859}
 .show button[aria-pressed=true]{background:var(--ice);color:var(--ink)}
 @media(max-width:560px){.show{grid-template-columns:minmax(0,1fr);gap:8px}.show div+h2{margin-top:8px}}
+.lane{position:relative;height:150px;overflow:hidden;border-radius:14px;background:var(--ice);color:var(--ink);margin-top:12px}
+.lane iframe{position:absolute;left:0;top:0;width:4000px;height:150px;border:0;pointer-events:none;will-change:transform}
+#compare{margin-bottom:26px}
+#rates button{background:#2b3845;color:var(--snow);padding:0 16px}
+#rates button[aria-pressed=true]{background:var(--ice);color:var(--ink)}
 #ghost{position:fixed;left:-8px;top:-8px;width:16px;height:16px;border-radius:50%;border:3px solid var(--ink);background:#fff8;box-shadow:0 0 0 2px #fff;pointer-events:none;z-index:2147483001}
 #card{position:fixed;left:-60px;top:-22px;width:120px;height:44px;border-radius:12px;background:#ffd08a;color:var(--ink);font-weight:700;display:grid;place-items:center;pointer-events:none;box-shadow:0 2px 0 #d9a552}
 [hidden]{display:none!important}
@@ -52,14 +57,17 @@ input[type=checkbox]{width:20px;height:20px;accent-color:#8fb4cb}
 <h2>Resting</h2><div><button type="button" data-play="sit">Sit</button><button type="button" data-play="sleep">Fall asleep</button><button type="button" data-play="wake">Wake up</button><button type="button" data-play="what">Wait, what?</button></div>
 <h2>Paws</h2><div><button type="button" data-play="left">Left paw</button><button type="button" data-play="right">Right paw</button><button type="button" data-play="both">Both paws</button><button type="button" data-play="hold">Hold and drag</button></div>
 </div>
-<div class="row"><label for="ground"><input type="checkbox" id="ground"> Paws always grounded</label><label for="top" id="toprow" hidden>Top speed <input type="range" id="top" min="400" max="1200" step="20" value="1000"> <output id="topout" for="top">1000 px/s</output></label></div>
+<div id="compare"><div class="row"><button type="button" id="versus" aria-expanded="false" aria-controls="lanes">Watch him at one speed</button></div>
+<div id="lanes" hidden><div class="lane"></div>
+<div class="row" id="rates" style="margin-top:12px"><label for="pace">Speed <input type="range" id="pace" min="80" max="700" step="10" value="360"> <output id="paceout" for="pace">360 px/s</output></label><button type="button" data-rate="1">Normal speed</button><button type="button" data-rate=".5">Half</button><button type="button" data-rate=".2">Slow motion</button></div></div></div>
+<div class="row"><label for="ground"><input type="checkbox" id="ground" checked> Paws always grounded</label><label for="top" id="toprow" hidden>Top speed <input type="range" id="top" min="400" max="1200" step="20" value="1000"> <output id="topout" for="top">1000 px/s</output></label></div>
 <div class="row"><button type="button">A button</button><a href="#top">A link</a><input type="text" id="field" placeholder="A text field" aria-label="A text field"></div>
 <div class="row"><label for="size">Size <input type="range" id="size" min="48" max="130" value="72"></label><label for="edge"><input type="checkbox" id="edge"> White outline</label></div>
 <div class="row"><button type="button" data-play="speed">Smoothness test</button><span id="report" aria-live="polite">Runs him around for 9 seconds and measures how smoothly your computer draws him.</span></div>
 </section>
 <div id="card" data-grab hidden>Drag me</div><div id="ghost" hidden></div>
 <script type="module">
-import { huskyCursor } from './husky-cursor.js'
+import { huskyCursor, _internals as gaits } from './husky-cursor.js'
 const $ = id => document.getElementById(id), now = $('now')
 const says = { sit: 'Sitting', stand: 'Standing', walk: 'Walking', run: 'Running', puzzled: 'Wait, what?', sleep: 'Sleeping', wake: 'Waking up' }
 let stop, state = '', tap = '', timer, at
@@ -143,10 +151,61 @@ addEventListener('pointerup', e => { if (tap.startsWith('holding')) { tap = ''; 
 document.querySelector('a').onclick = e => e.preventDefault()
 // a new size or look needs a fresh start: he comes straight back to where the pointer is
 for (const id of ['ground', 'size', 'edge']) $(id).addEventListener('change', () => { finish(); start(); if (at) dispatchEvent(new PointerEvent('pointermove', { clientX: at[0], clientY: at[1], pointerType: 'mouse' })) })
-$('ground').addEventListener('change', () => { $('toprow').hidden = !$('ground').checked })
+const mode = () => { $('toprow').hidden = !$('ground').checked }
+$('ground').addEventListener('change', mode)
 $('top').addEventListener('input', () => { $('topout').textContent = $('top').value + ' px/s'; stop?.set?.({ topSpeed: +$('top').value }) })
-$('toprow').hidden = !$('ground').checked
+mode()
 start()
+
+/* one husky at a steady speed, to see each gait, also in slow motion. the lane is a small page with its own pretend mouse and its own clock.
+   in slow motion a screen frame is only a few thousandths of a second of his life. the real file skips drawing and moves in fixed steps there,
+   which looks jerky, so the lane runs a copy that draws every frame and splits each one evenly. how he moves stays the same */
+const source = fetch('./husky-cursor.js', { cache: 'no-cache' }).then(r => r.text()).then(t => {
+  t = t.replace(/\r\n/g, '\n')
+  for (const [from, to] of [['? 30 : 7)', '? 30 : 0)'], ['for (; left >= 1 / 240; left -= 1 / 240) body(1 / 240, tapping)', 'for (let n = dt && Math.max(1, Math.round(dt * 240)), i = 0; i < n; i++) body(dt / n, tapping)']]) {
+    if (!t.includes(from)) console.warn('lane: this line has changed, slow motion may be jerky:', from)
+    t = t.replace(from, to)
+  }
+  return URL.createObjectURL(new Blob([t], { type: 'text/javascript' }))
+})
+let race = 0, rate = 1
+const lane = document.querySelector('.lane'), page = url => `<!doctype html><body style="margin:0;height:100vh;background:repeating-linear-gradient(90deg,#b9d0dc 0 3px,#0000 3px 100px) 0 124px/100% 8px no-repeat #d6e6ef"><script>
+let q = []; window.requestAnimationFrame = f => q.push(f); window.cancelAnimationFrame = () => { q = [] }
+window.tick = t => { const a = q; q = []; a.forEach(f => f(t)) }
+window.point = x => dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: 124, pointerType: 'mouse', bubbles: true }))
+<\/script><script type="module">import { huskyCursor } from '${url}'
+huskyCursor({ size: 100, pointer: 'system' }); window.dog = document.querySelector('html > canvas'); window.ready = true<\/script>`
+async function versus(open) {
+  const me = ++race; lane.querySelector('iframe')?.remove()
+  $('lanes').hidden = !open; $('versus').setAttribute('aria-expanded', open); $('versus').textContent = open ? 'Close' : 'Watch him at one speed'
+  if (!open) return
+  const url = await source; if (me !== race) return
+  const f = document.createElement('iframe'); f.title = 'The husky at one speed'; f.srcdoc = page(url); lane.append(f)
+  let T = 0, last = 0, x = 800, way = 1, eye = 0
+  requestAnimationFrame(function draw(now) {
+    if (me !== race) return
+    requestAnimationFrame(draw)
+    const dt = last ? Math.min(.05, (now - last) / 1000) * rate : 0, w = f.contentWindow; last = now
+    if (!w?.ready) return
+    T += dt; x += way * +$('pace').value * 100 / 72 * dt          // the lane shows him larger, so the speed grows with him
+    if (x > 3200) way = -1; if (x < 800) way = 1
+    w.point(x); w.tick(T * 1000)
+    const at = new DOMMatrix(w.dog.style.transform).e + w.dog.offsetWidth / 2
+    eye = eye ? eye + (at - eye) * (1 - Math.exp(-dt * 14)) : at
+    f.style.transform = `translateX(${(lane.clientWidth / 2 - eye).toFixed(1)}px)`
+  })
+}
+$('versus').onclick = () => versus($('lanes').hidden)
+/* the speed in his own body lengths, and the gait he has there. one dog unit is 72 / 2.05 px */
+const told = () => {
+  const v = +$('pace').value / (72 / 2.05), g = gaits.gaitAt(v), i = Math.floor(g + .15), part = g - i, name = k => gaits.GAITS[k].name
+  $('paceout').textContent = `${$('pace').value} px/s, ${(v / gaits.BODY).toFixed(1)} body lengths a second, ${part > .15 ? `between ${name(i)} and ${name(i + 1)}` : name(i)}`
+}
+$('pace').addEventListener('input', told); told()
+const pace = r => { rate = r; document.querySelectorAll('[data-rate]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.rate === r)) }
+document.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => pace(+b.dataset.rate))
+pace(1)
+if (location.hash === '#compare') versus(true).then(() => $('compare').scrollIntoView({ block: 'start', behavior: 'instant' }))          // a link straight to it
 </script>
 </body>
 </html>

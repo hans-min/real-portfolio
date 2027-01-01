@@ -15,8 +15,9 @@
  *                         draggable="true" elements are in there already, add data-grab to anything else
  *   zIndex       2147483000
  *   puzzled      true     after a few quick flicks, once the pointer stops, he tilts his head at you
- *   grounded     false    true: every paw that lands stays where it landed, and one is always on the ground. he then has
- *                         a top speed, so a quick pointer leaves him behind and he has to catch up
+ *   grounded     true     every paw that lands stays where it landed, and one is always on the ground. he has a top speed,
+ *                         so a quick pointer leaves him behind and he has to catch up. false: he keeps up with any pointer, each paw
+ *                         is down for a shorter time, and from a trot on all four may be in the air
  *   topSpeed     1000     how fast he can run sideways when grounded, in px per second at size 72
  *   sleepAfter   10       seconds without the mouse before he curls round once and falls asleep, 0 for never
  *   onState      fn       called with 'sit' | 'stand' | 'walk' | 'run' | 'puzzled' | 'sleep' | 'wake'
@@ -27,7 +28,7 @@
 
 const FRAGMENT = `precision highp float;
 uniform vec2 uR; uniform float uS,uPx,uBlink,uDoze,uBall,uSit,uOut; uniform vec3 uLight; uniform vec4 uLegC,uTailC;
-uniform vec3 uX,uY,uF,uRump,uChest,uHead,uL[12],uT[9],uG[7]; uniform mat3 uH; uniform vec2 uEar; uniform float uGs;
+uniform vec3 uX,uY,uF,uRump,uChest,uHead,uL[12],uT[9],uG[7]; uniform mat3 uH; uniform vec2 uEar; uniform float uGs,uArch;
 const vec3 C=vec3(0.,.80,0.);const float HS=1.055;
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 float cone(vec3 p,vec3 a,vec3 b,float r,float s){vec3 q=p-a,d=b-a;float h=clamp(dot(q,d)/dot(d,d),0.,1.);return length(q-d*h)-mix(r,s,h);}
@@ -49,7 +50,8 @@ float taper(vec3 p,vec3 a,vec3 b,float r1,float r2){vec3 ba=b-a,pa=p-a;float l2=
  if(sign(z)*a2*z2>k)return sqrt(x2+z2)*il-r2;if(sign(y)*a2*y2<k)return sqrt(x2+y2)*il-r1;return (sqrt(x2*a2*il)+y*rr)*il-r1;}
 float tail(vec3 p){float d=9.;for(int i=0;i<8;i++){float u=float(i)/8.;d=min(d,taper(p,uT[i],uT[i+1],tr(u),tr(u+.125)));}return d;}
 // deep body, with a chest that carries forward of the front legs
-float torso(vec3 p){return smin(cone(p,uRump,uChest,0.355,0.370),length(p-uChest-vec3(0.170,-0.120,0.))-0.325,.12);}
+// uArch rounds his back: the middle goes up, both ends stay where they are
+float torso(vec3 p){if(uArch>.001){vec3 d=uChest-uRump;float u=dot(p-mix(uRump,uChest,.3),d)/(length(d)*(.5*length(d)+.30));u=max(0.,1.-u*u);p.y-=uArch*u*u;}return smin(cone(p,uRump,uChest,0.355,0.370),length(p-uChest-vec3(0.170,-0.120,0.))-0.325,.12);}
 float map(vec3 p){vec3 q=uH*(p-uHead)/HS;
  float d=torso(p);
  // a far part cannot affect this point, so its distance to a surrounding ball is enough
@@ -59,9 +61,10 @@ float map(vec3 p){vec3 q=uH*(p-uHead)/HS;
  d=smin(d,skull(q)*HS,.2);d=smin(d,ear(q)*HS,.17);d=smin(d,jaw(q)*HS,.10);return min(min(d,nose(q)*HS),min(inner(q),tongue(q))*HS);}
 const vec3 GREY=vec3(.365,.415,.485),DEEP=vec3(.300,.345,.410),PALE=vec3(.965,.973,.980),PALE2=vec3(.850,.876,.905),INK=vec3(.055,.055,.075);
 float in_(float d){return smoothstep(uPx,-uPx,d);}
+// which side goes by the leg itself, not by where it is: in a quick turn both back legs can be on the same side of his middle
 // nearest leg: x distance, y white below 0 (measured along that leg, so the marking swings with it), z which side, w front or hind
 vec4 limb(vec3 p){vec4 o=vec4(9.);for(int i=0;i<4;i++){vec3 a=uL[i*3],c=uL[i*3+2],k=a-c;float d=leg(p,a,uL[i*3+1],c,i<2?.17:.215),n=length(k);
- if(d<o.x)o=vec4(d,dot(p-c,k)/n-(i<2?.160:.148)-.25*(abs(a.z)-abs(p.z)),a.z,a.x);}return o;}
+ if(d<o.x)o=vec4(d,dot(p-c,k)/n-(i<2?.160:.148)-.25*(abs(a.z)-abs(p.z)),uBall>0.?a.z:i==0||i==2?.18:-.18,a.x);}return o;}
 vec3 paint(vec3 p){
  vec3 q=uH*(p-uHead)/HS;float dn=nose(q)*HS,de=ear(q)*HS,dh=skull(q)*HS,dt=tail(p),dl=legs(p),db=torso(p);
  float dg=tongue(q)*HS,dj=jaw(q)*HS,di=inner(q)*HS;
@@ -110,16 +113,16 @@ vec3 paint(vec3 p){
  float rear=smoothstep(-.15,-.02,-uF.y)*smoothstep(.93,.985,-uF.x/max(length(uF.xz),.01))*step(lm.w,0.)*(1.-uSit)*(1.-ahead);
  return mix(mix(mix(GREY,DEEP,far),mix(PALE,PALE2,max(far,uBall*step(lm.w,0.))),in_(under)),GREY,rear*.92);
 }
-// rough body, only used for the soft shadow
-float bulk(vec3 p){float d=min(cone(p,uRump,uChest,.35,.38),length(p-uHead-vec3(.05,0.,0.))-.47);
- d=min(d,min(cone(p,uT[0],uT[4],.17,.21),cone(p,uT[4],uT[8],.21,.07)));
- for(int i=0;i<4;i++)d=min(d,cone(p,uL[i*3],uL[i*3+2],.17,.135));return d;}
+// rough body, only used for the soft shadow. his parts melt together, or bright streaks show between the shadows of his legs and tail
+float bulk(vec3 p){float d=smin(cone(p,uRump,uChest,.35,.38),length(p-uHead-vec3(.05,0.,0.))-.47,.6);
+ d=smin(d,smin(cone(p,uT[0],uT[4],.17,.21),cone(p,uT[4],uT[8],.21,.07),.1),.6);
+ for(int i=0;i<4;i++)d=smin(d,cone(p,uL[i*3],uL[i*3+2],.17,.135),.45);return d;}
 void main(){
  vec2 s=(gl_FragCoord.xy-uR*.5)/uS;vec3 ro=C+uX*s.x+uY*s.y-uF*4.;vec4 col=vec4(0.);
  // soft shadow on the ground, always falling the same way on screen
  vec3 g=ro-uF*(ro.y/uF.y);float r=length(g.xz);
  if(r<2.3){float t=.03,sh=1.;
-  for(int i=0;i<16;i++){float d=bulk(g+uLight*t);sh=min(sh,.5+.5*d/(.045+.10*t));if(sh<0.)break;t+=clamp(d,.06,.3);if(t>2.6)break;}
+  for(int i=0;i<20;i++){float d=bulk(g+uLight*t);sh=smin(sh,.5+.5*d/(.12+.32*t),.12);if(sh<0.)break;t+=clamp(d*.8,.06,.3);if(t>2.6)break;}
   sh=clamp(sh,0.,1.);sh=1.-sh*sh*(3.-2.*sh);col=vec4(0.,0.,0.,sh*.22*smoothstep(1.95,.7,r));}
  if(length(s-vec2(0.,.02))<1.9){float t=2.,md=9.;vec3 p,pm;
   for(int i=0;i<90;i++){p=ro+uF*t;float d=map(p);if(d<md){md=d;pm=p;}if(d<.0015)break;t+=d*.85;if(t>6.2)break;}
@@ -193,34 +196,57 @@ const STRETCH = { rump: [-.58, .91], chest: [.12, .40], head: [.35, .74], hip: [
  *    look [turn, tilt] of the head, feet [forward, side, lift] of each paw, lean nose up when he
  *    pushes off and nose down when he brakes, dip how far his body sinks on landing,
  *    puzzle 0..1 ears up, cock head tilted to one side, sway and over: body weight over the standing paws,
- *    gait [forward, lift] of each paw in a slow run, where it grips the ground, grip 0..1 how much of that to use,
  *    hind how far his back half lags in a turn, tail [side, up] lag of each tail bone,
  *    headOn 0..1 how much he faces towards or away from you, trot 0..1 how much he steps left, right, left, right for you to see,
- *    charge 0..1 up or down the screen fast enough for a real run, split how long after his left paw his right paw lands in a run,
+ *    charge 0..1 up or down the screen fast enough for a real run, full 0..1 how much his body joins in (bounce in GAITS),
  *    bow 0..1 stretching with his chest down, push 0..1 how far he leans into it, yawn 0..1, shake how far his head rolls to one side as he shakes himself awake,
  *    lie 0..1 lying down, ball 0..1 curled up, curl 1 or -1 to which side, doze 0..1 asleep, crouch how low he keeps while he circles before lying down,
+ *    jog 0..1 how far his walk has grown into a trot, hop 0..1 how high he is in it, canter 0..1 how much of a canter is in it, rise how high he is in a canter or gallop, rose 0..1 how much that replaces the trot, nod how much his head joins in,
+ *    flow 0..1 how round his back gets (BACKBONE), 0 straight up and down, dragging and grounded,
  *    haul 0..1 holding something with both paws, so no bounding,
  *    paws [right, left] each {on, hit, at}, tap -1 drawn back for a tap .. 1 body leaning into it, lunge 0..1 how far he has to lean */
+// every way he moves is the same stride, only these numbers change. they are measured from an animation of a dog's gaits, only the size of the steps is a puppy's.
+// speed: how fast the dog in the animation goes in this gait, in body lengths a second (chest to rump). in between two speeds he is in between two gaits.
+// land: when in the stride each paw comes down (front right, front left, back right, back left). down: how much of the stride it stays there, grounded and free.
+// back: how much longer the back paws stay down. in a walk they wait for the front paw on their side, so both swing forward together.
+// stroke: how far he travels over a front paw that is down, grounded and free. lift: how high he picks it up. bounce: how much his body joins in
+const GAITS = [
+  { name: 'walk', speed: 2.2, land: [.64, .14, .50, 0], down: [.57, .55], back: .12, stroke: [.84, .84], lift: .14, bounce: 0 },          // the amble in the animation: back and front paw of one side swing together
+  { name: 'trot', speed: 3.05, land: [1.0, .50, .50, 0], down: [.51, .30], back: 0, stroke: [1.02, .74], lift: .16, bounce: 0 },          // opposite paws together
+  { name: 'canter', speed: 4.35, land: [.96, .50, .50, .35], down: [.47, .27], back: 0, stroke: [1.10, .72], lift: .16, bounce: .35 },          // one of the two pairs comes apart
+  { name: 'gallop', speed: 6.85, land: [1.05, .85, .55, .35], down: [.32, .22], back: 0, stroke: [1.04, .66], lift: .17, bounce: 1 }]          // both back paws, then both front paws
+// BODY: his own length from chest to rump, in dog units. QUICK: a small dog changes gait at more body lengths a second than a big one, by the square root of how much
+// smaller he is: about 28 cm at the shoulder against about 65 cm. both heights are a guess
+const BODY = 1.5, QUICK = 1.5, pace = gait => GAITS[gait].speed * BODY * QUICK          // dog units a second
+// 0 walk, 1 trot, 2 canter, 3 gallop, for a speed over the ground
+const gaitAt = v => { let i = 0; while (i < 2 && v > pace(i + 1)) i++; return clamp(i + (v - pace(i)) / (pace(i + 1) - pace(i)), 0, 3) }
+const SHIFT = .20          // the least time he takes from one gait to the next, in seconds
+// running with free paws: how round his back gets and how much he rocks. trotting: how much he rises. cantering: how much he rises, rocks, nods and stretches.
+// sink: with a paw always on the ground he may not rise above his normal height, or his legs get longer. so he sinks into them by this much and comes back up.
+// the animation's dog rises 5% of his body length in a trot and 6.5% in a canter. he is small and round, so it takes a third more to look as lively
+const BACKBONE = { arch: .16, rock: .07, hop: .115, trot: 2.4, sink: 0.095, rise: 0.065, seesaw: 0.058, nod: 2.0, stretch: 0.55 }
 function pose(s) {
-  const { t, ph, move, brisk, run, sit, puzzle = 0, cock = 0, sway = 0 } = s, still = 1 - sit, over = (s.over || 0) * still
+  const { t, ph, move, brisk, sit, puzzle = 0, cock = 0, sway = 0 } = s, run = s.run * (s.full ?? 1), still = 1 - sit, over = (s.over || 0) * still
   // seen head-on, the rocking of a run is all up and down, and quickly too much
   const facing = (s.headOn || 0) * (1 - .8 * (s.charge || 0))
-  // a run seen head-on: his front paws land one just after the other, then both are off the ground, and that is when his body rises.
-  // landing together he would hop like a rabbit, taking turns evenly he would only be walking fast
-  const split = s.split ?? .55, bounding = s.planted ? 0 : clamp((split - .55) / 1.05, 0, 1), air = Math.max(0, Math.cos(ph - split / 2))
   // holding something he cannot bound: his body stays level and only his back legs hurry along
   const haul = s.haul || 0, level = 1 - .9 * haul
-  const calm = mix(1, s.planted ? .22 : .55, facing) * level, soft = mix(1, .35, facing) * (1 - .5 * haul), sn = Math.sin(ph), reach = run * sn * calm
-  const lope = run * mix(1, s.planted ? .2 : .7, facing) * level          // how much he stretches out into the run
-  const bob = mix(Math.sin(t * 2.2) * .008, mix(Math.abs(sn) * mix(.018, .075, brisk) * mix(1, .6, facing) * (1 - .7 * (s.trot || 0)) * (1 - .6 * haul), .02 + mix((s.planted ? .07 : .13) * Math.max(0, sn), 0.140 * air, bounding) * calm, run), move)
-  const rock = .12 * run * mix(Math.cos(ph), 0.68 * Math.cos(ph - split / 2), bounding) * calm + s.lean * soft * still, lie = s.lie || 0, doze = s.doze || 0, dip = s.dip * soft * still + (s.crouch || 0)
+  const calm = mix(1, s.planted ? .22 : .55, facing) * level, soft = mix(1, .35, facing) * (1 - .5 * haul), sn = Math.sin(ph), canter = (s.canter || 0) * calm * still * move, reach = Math.max(run * calm, BACKBONE.stretch * canter) * sn
+  const lope = run * mix(1, .2, facing) * level          // how much he stretches out into the run
+  const jogging = smooth(0, .25, s.jog || 0) * (1 - run)
+  const bob = mix(Math.sin(t * 2.2) * .008, mix((1 - (s.jog || 0)) * mix(Math.abs(sn), s.hop || 0, jogging) * mix(.018, .075, brisk) * mix(1, .6, facing) * (1 - .7 * (s.trot || 0)) * (1 - .6 * haul), .02 + (s.planted ? .07 : .10) * mix(Math.max(0, sn), .32, s.rose || 0) * calm, run), move)
+  // trotting he goes down and up once for each pair of paws, his back end a little more than his front. from a canter on he rises once a stride (see stride)
+  const jog = (s.jog || 0) * (1 - run) * (1 - (s.rose || 0)) * move, bounce = jog * BACKBONE.hop * (s.hop || 0) * (s.planted ? mix(BACKBONE.trot, 1, facing) : 1) - (s.planted ? jog * BACKBONE.sink * (1 - facing) : 0), tip = bounce * .3
+  const rise = ((s.rise || 0) - (s.planted ? 0.022 * (s.canter || 0) : 0)) * calm * still * move, hop = bounce + rise
+  const flow = (s.flow || 0) * run, arch = BACKBONE.arch * flow * Math.max(0, -Math.sin(ph + .6))          // running sideways, his back is round while his paws come together
+  const rock = Math.max(mix(.12, BACKBONE.rock, flow) * run * calm, BACKBONE.seesaw * canter) * Math.cos(ph) - tip + s.lean * soft * still, lie = s.lie || 0, doze = s.doze || 0, dip = s.dip * soft * still + (s.crouch || 0)
   // a tap: his arm keeps its length and his body does the reaching. he draws back with the paw up, then drops his chest into it
   const both = Math.min(s.paws[0].on, s.paws[1].on), tap = s.tap || 0
   const back = Math.max(0, -tap) * (1 + .5 * both), into = Math.max(0, tap) * (s.lunge ?? 1), aside = (s.paws[1].on - s.paws[0].on) * .05
 
-  const rump = [mix(-.42 - .10 * reach, -.30, sit) - .02 * back + .05 * into * still + over, mix(.79 + bob - rock, .37, sit) - .03 * back * still + .02 * into * still - dip, sway * .7]
-  const chest = [mix(.24 + .10 * reach, .10, sit) + .15 * into - .05 * back + over, mix(.81 + bob * .8 + rock, .87 + bob, sit) + .10 * back - .15 * into - dip, sway + aside]
-  const head = [mix(.495 + .07 * lope + .10 * reach, .29, sit) + .13 * into - .09 * back + over, mix(1.285 + bob * (ALIVE.steadyHead ? mix(.6, 1.25, run) : 1.25) + rock * 1.1 - .08 * lope, 1.36 + bob, sit) + .12 * back - .17 * into - dip * 1.5 + .03 * puzzle, (ALIVE.steadyHead ? s.headSway || 0 : sway * 1.2) + aside * 1.3]
+  const rump = [mix(-.42 - .10 * reach, -.30, sit) - .02 * back + .05 * into * still + over, mix(.79 + bob + hop - rock, .37, sit) - .03 * back * still + .02 * into * still - dip, sway * .7]
+  const chest = [mix(.24 + .10 * reach, .10, sit) + .15 * into - .05 * back + over, mix(.81 + bob * .8 + hop + rock, .87 + bob, sit) + .10 * back - .15 * into - dip, sway + aside]
+  const head = [mix(.495 + .07 * lope + .10 * reach, .29, sit) + .13 * into - .09 * back + over, mix(1.285 + bounce + rise * (s.nod || 1) + bob * (ALIVE.steadyHead ? mix(.6, 1.25, run) : 1.25) + (rock + tip) * 1.1 - .08 * lope, 1.36 + bob, sit) + .12 * back - .17 * into - dip * 1.5 + .03 * puzzle, (ALIVE.steadyHead ? s.headSway || 0 : sway * 1.2) + aside * 1.3]
 
   const breath = Math.sin(t * 1.9) * .014, flat = (p, to, y = 0) => { p[0] = mix(p[0], to[0], lie); p[1] = mix(p[1], to[1] + y, lie); p[2] *= 1 - lie }
   if (lie) { flat(rump, LYING.rump, breath * .7); flat(chest, LYING.chest, breath); flat(head, LYING.head.map((v, k) => mix(v, LYING.asleep[k], doze)), breath * .8) }
@@ -236,21 +262,17 @@ function pose(s) {
   // legs: 0 front right, 1 front left, 2 hind right, 3 hind left
   // in a turn the back half follows the front half
   const hind = s.hind * still, follow = (p, a = hind) => { const [x, z] = spin2(p[0] - .15, p[2], a); p[0] = x + .15; p[2] = z }
-  const stiff = s.planted ? (s.headOn || 0) * (1 - .42 * (s.charge || 0)) : facing        // his paws, a little less of it
-  const trot = s.trot || 0, L = [], free = s.planted ? 0 : run * (1 - trot)       // planted: the paws are exactly where the footsteps put them, running too
+  const stiff = (s.headOn || 0) * (1 - .42 * (s.charge || 0))        // his paws, a little less of it
+  const trot = s.trot || 0, L = []
   for (let i = 0; i < 4; i++) {
     const front = i < 2, z = i % 2 ? -.18 : .18, x0 = front ? .27 : -.40
     const [stepX, stepZ, lift] = s.feet?.[i] || [...HOME[i], 0]
-    // run: front and hind pairs reach apart, then gather under the body
-    const g = ph - (i % 2 ? split : 0), swing = Math.cos(g) * (front ? 1 : -1)
-    const [gripX, gripY] = s.gait?.[i] || [0, 0], grip = s.gait ? s.grip : 0
-    let fx = mix(stepX, x0 + mix(Math.sin(g) * (front ? .56 : -.58), gripX, grip), free)
-    let fy = mix(lift, mix(.20 * Math.max(0, swing) + mix(.12 * Math.max(0, sn), .14 * air, bounding) * level, gripY, grip), free)
+    let fx = stepX, fy = lift
     // coming at you or walking away, a whole stride shows up as his paws bouncing up and down, so it is drawn smaller
-    fx = mix(fx, HOME[i][0] + (fx - HOME[i][0]) * mix(.45, 1, trot), stiff); fy *= mix(1, mix(.5, 1, trot), stiff)
-    let hip = [mix(x0, front ? .19 : -.20, sit) + over, mix((front ? .62 : .65) + bob + (front ? rock : -rock) - dip, front ? .64 : .33, sit), z * (front ? 1 : mix(1, 1.4, sit))]
+    fx = mix(fx, HOME[i][0] + (fx - HOME[i][0]) * mix(.45, .62, trot), stiff); fy *= mix(1, mix(.5, 1, trot), stiff)
+    let hip = [mix(x0, front ? .19 : -.20, sit) + over, mix((front ? .62 : .65) + bob + hop + (front ? rock : -rock) - dip, front ? .64 : .33, sit), z * (front ? 1 : mix(1, 1.4, sit))]
     if (front) { hip[0] += .16 * into - .03 * back; hip[1] += .09 * back - .15 * into; hip[2] += aside }
-    let paw = [mix(fx, front ? .27 : .17, sit), mix(.115 + fy, .115, sit), mix(mix(stepZ, z * 1.04, free), z * (front ? .82 : 1.7), sit)]
+    let paw = [mix(fx, front ? .27 : .17, sit), mix(.115 + fy, .115, sit), mix(stepZ, z * (front ? .82 : 1.7), sit)]
     let bend = [front ? -.03 : mix(-.07, .04, sit), front ? -.02 : mix(-.02, .16, sit), front ? 0 : .05 * sit * Math.sign(z)]
     if (front && s.paws[i].on > 0) {
       const p = s.paws[i], out = Math.sign(z)
@@ -260,7 +282,7 @@ function pose(s) {
       paw = paw.map((v, k) => mix(v, mix(raised[k], hit[k], p.hit), p.on))
       bend = bend.map((v, k) => mix(v, [.02, -.05, .03 * out][k], p.on))
     }
-    if (!front) { follow(hip); follow(paw, hind * free) }   // a paw on the ground stays where it is
+    if (!front) follow(hip)          // a paw on the ground stays where it is
     let mid = hip.map((v, k) => (v + paw[k]) / 2 + bend[k])
     if (lie) { const R = front ? LYING.front : LYING.hind, to = (p, q) => p.map((v, k) => mix(v, q[k] * (k === 2 ? Math.sign(z) : 1), lie)); hip = to(hip, R.hip); mid = to(mid, R.mid); paw = to(paw, R.paw) }
     if (bow) {
@@ -272,7 +294,7 @@ function pose(s) {
   }
 
   const wag = Math.sin(s.wag ?? t * 3.5) * mix(mix(.10, ALIVE.softTail ? .04 : .06, move), .16, sit)
-  const T = mixPts(mixPts(mixPts(TAIL.up, TAIL.run, lope), TAIL.sit, sit), TAIL.lie, lie).map((p, i) => [p[0] - .10 * reach + over, p[1] + still * (1 - lie) * (bob * .9 - rock - dip), p[2] * wag * (1 - lie) + (ALIVE.softTail ? s.tailSway?.[i] || 0 : 0) + sit * .05 * i + lie * .035 * i * i * side])
+  const T = mixPts(mixPts(mixPts(TAIL.up, TAIL.run, lope), TAIL.sit, sit), TAIL.lie, lie).map((p, i) => [p[0] - .10 * reach + over, p[1] + still * (1 - lie) * (bob * .9 + hop - rock - dip), p[2] * wag * (1 - lie) + (ALIVE.softTail ? s.tailSway?.[i] || 0 : 0) + sit * .05 * i + lie * .035 * i * i * side])
   if (bow) T.forEach(p => { p[0] += (rump[0] + .42) * bow * (1 - lie); p[1] += (rump[1] - .79) * bow * (1 - lie) })          // it goes up with his back end
   // the tail sweeps round the outside, it never cuts through him
   if (ball) T.forEach((p, i) => {
@@ -294,11 +316,11 @@ function pose(s) {
   const cp = Math.cos(hp), sp = Math.sin(hp), cr = Math.cos(hr), sr = Math.sin(hr), cy = Math.cos(hy), sy = Math.sin(hy)
   const spin = v => [v[0] * cy + v[2] * sy, v[1], v[2] * cy - v[0] * sy]
   const F = spin([cp, sp, 0]), V = spin([-sp * cr, cp * cr, sr]), S = spin([sp * sr, -cp * sr, cr])
-  const flap = Math.abs(sn) * move
+  const flap = mix(Math.abs(sn), .5 * (s.hop || 0), jogging) * move          // softly in a trot
   const ear = [-.05 * flap - .05 * run + .02 * puzzle, -.02 * flap - .02 * run + .03 * puzzle + Math.sin(t * 2.2) * .006 - .04 * doze - .07 * Math.abs(s.shake || 0)]
   const out = s.pant, open = out * (.93 + .07 * Math.sin(s.huff ?? t * 14))
   const mouth = MOUTH.map(([a, b], i) => i === 3 || i === 5 ? [a, b, 0] : [mix(.42, a, open), mix(-.20, b, open), i === 2 ? sn * .012 * out * move : 0])
-  return { rump, chest, head, L, tail: smoothTail(tail), F, V, S, ear, mouth, out }
+  return { rump, chest, head, L, tail: smoothTail(tail), F, V, S, ear, mouth, out, arch }
 }
 
 /* camera circling the dog. yaw 0 looks at his face, -PI/2 shows him facing left */
@@ -336,7 +358,7 @@ function painter(canvas, outline) {
   gl.enableVertexAttribArray(0)
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   const u = n => gl.getUniformLocation(prog, n), U = {}
-  for (const n of ['uR', 'uS', 'uPx', 'uBlink', 'uDoze', 'uBall', 'uSit', 'uOut', 'uLight', 'uX', 'uY', 'uF', 'uRump', 'uChest', 'uHead', 'uL', 'uT', 'uG', 'uGs', 'uH', 'uEar', 'uLegC', 'uTailC']) U[n] = u(n)
+  for (const n of ['uR', 'uS', 'uPx', 'uBlink', 'uDoze', 'uBall', 'uSit', 'uOut', 'uLight', 'uX', 'uY', 'uF', 'uRump', 'uChest', 'uHead', 'uL', 'uT', 'uG', 'uGs', 'uArch', 'uH', 'uEar', 'uLegC', 'uTailC']) U[n] = u(n)
   return {
     draw(P, cam, blink, sit, px, unit, doze = 0, curled = 0) {   // px: canvas size in real pixels, unit: real pixels per dog unit
       if (canvas.width !== px || canvas.height !== px) canvas.width = canvas.height = px
@@ -347,7 +369,7 @@ function painter(canvas, outline) {
       const back = [-Math.sign(cam.f[0]) * Math.abs(cam.f[0]), 0, -cam.f[2]], l = [0, 1, 2].map(i => -.80 * cam.r[i] + (i === 1 ? .95 : 0) + .35 * back[i]), n = Math.hypot(...l)
       gl.uniform3f(U.uLight, l[0] / n, l[1] / n, l[2] / n)
       gl.uniform3fv(U.uRump, P.rump); gl.uniform3fv(U.uChest, P.chest); gl.uniform3fv(U.uHead, P.head)
-      gl.uniform3fv(U.uL, P.L); gl.uniform3fv(U.uT, P.tail.flat()); gl.uniform3fv(U.uG, P.mouth.flat()); gl.uniform1f(U.uGs, P.out)
+      gl.uniform3fv(U.uL, P.L); gl.uniform3fv(U.uT, P.tail.flat()); gl.uniform3fv(U.uG, P.mouth.flat()); gl.uniform1f(U.uGs, P.out); gl.uniform1f(U.uArch, P.arch)
       gl.uniform4fv(U.uLegC, ball(P.L, .24)); gl.uniform4fv(U.uTailC, ball(P.tail.flat(), .24))
       const { F, V, S } = P
       gl.uniformMatrix3fv(U.uH, false, [F[0], V[0], S[0], F[1], V[1], S[1], F[2], V[2], S[2]])
@@ -407,7 +429,7 @@ function snores(zIndex) {
  * @returns {(() => void) & { set?: (options: object) => void, play?: (what: 'sit' | 'sleep' | 'wake') => void }} call it to remove him
  */
 export function huskyCursor(options = {}) {
-  const o = { size: 72, pointer: 'dot', outline: 0, contextMenu: true, puzzled: true, grounded: false, topSpeed: 1000, sleepAfter: 10, grab: 'input[type=range],[role=slider],[draggable=true],[data-grab]', zIndex: 2147483000, onState: null }
+  const o = { size: 72, pointer: 'dot', outline: 0, contextMenu: true, puzzled: true, grounded: true, topSpeed: 1000, sleepAfter: 10, grab: 'input[type=range],[role=slider],[draggable=true],[data-grab]', zIndex: 2147483000, onState: null }
   for (const k in options) if (options[k] != null) o[k] = options[k]          // left empty means the normal value
   if (!(o.size > 0)) o.size = 72
   const nothing = () => {}
@@ -433,17 +455,19 @@ html :is(textarea,[contenteditable=""],[contenteditable=true],input:not([type=bu
     document.head.append(style)
   }
 
-  const s = { planted: !!o.grounded, t: 0, ph: 0, move: 0, brisk: 0, run: 0, sit: 0, headOn: 0, trot: 0, charge: 0, split: .55, haul: 0, bow: 0, push: 0, yawn: 0, shake: 0, lie: 0, ball: 0, doze: 0, crouch: 0, pant: 0, puzzle: 0, cock: 0, sway: 0, headSway: 0, tailSway: [0, 0, 0, 0, 0], over: 0, look: [0, 0], wag: 0, huff: 0, feet: HOME.map(h => [...h, 0]), gait: HOME.map(() => [0, 0]), grip: 0, tap: 0, lunge: 0, lean: 0, dip: 0, hind: 0, tail: [0, 1, 2, 3].map(() => [0, 0]), paws: [0, 1].map(() => ({ on: 0, hit: 0, at: [.9, .5, 0], age: 9, held: false, live: false })) }
+  const s = { planted: !!o.grounded, t: 0, ph: 0, move: 0, brisk: 0, run: 0, sit: 0, headOn: 0, trot: 0, jog: 0, hop: 0, flow: 0, charge: 0, full: 0, haul: 0, bow: 0, push: 0, yawn: 0, shake: 0, lie: 0, ball: 0, doze: 0, crouch: 0, pant: 0, puzzle: 0, cock: 0, sway: 0, headSway: 0, tailSway: [0, 0, 0, 0, 0], over: 0, look: [0, 0], wag: 0, huff: 0, feet: HOME.map(h => [...h, 0]), tap: 0, lunge: 0, lean: 0, dip: 0, hind: 0, tail: [0, 1, 2, 3].map(() => [0, 0]), paws: [0, 1].map(() => ({ on: 0, hit: 0, at: [.9, .5, 0], age: 9, held: false, live: false })) }
   let mouse = null, x = 0, y = 0            // the pointer, and where the dog stands
   let vx = 0, vy = 0, yaw = -.9, heading = -.9, left = 0
   const tapQ = [0, 0], spinQ = [yaw, 0], leanQ = [0, 0], dipQ = [0, 0], hindQ = [yaw, 0], tailQ = [0, 1, 2, 3].map(() => ({ side: [yaw, 0], up: [0, 0] }))
   // DEPTH: seen from this low, 1 px up or down is really 2.8 px of ground. counting it as 1.7 keeps his feet calm,
   // at the price of a little slip that is hard to see from this angle. so up and down he runs at about three quarters of his top speed
   // footsteps. each paw is pinned to a spot on the ground until it is its turn to step
-  const REACH = .42, CLEAR = .29, ORDER = [3, 1, 2, 0], SLANT = .58, DEPTH = SLANT, LEG = o.grounded ? .95 : .70, paw = HOME.map(() => ({ h0: 0, at: [0, 0], pin: [0, 0], from: [0, 0], u: 1, time: .2 }))
-  let walkX = 0, walkY = 0, leadX = 0, leadY = 0, since = 0, steps = 0, still = 0, tidy = false, over = 0, loose = true, running = false, slowFor = 0, fastFor = 0, ranFor = 0, warm = 0, tongue = false, haste = 0, lastMouse = null
-  let mouseX = 0, mouseY = 0, backing = false, spent = false, idle = 0, pushed = 0, around = 0, seatYaw = 0, spot = [0, 0], pivot = false, lastPair = -1
-  const hoof = HOME.map(() => ({ down: false, d: 0, off: 1.6, was: 0 }))
+  const CLEAR = .29, SLANT = .58, DEPTH = SLANT
+  // at: where it left the ground (his own forward and side), pin: the spot it stands on, u: 1 standing, below that how far it is on its way
+  const paw = HOME.map(() => ({ u: 1, pin: [0, 0], at: [0, 0], up: 0, h0: 0, time: .2, high: 1 }))
+  let gait = 0, beat = 0, still = 0, moving = false, tidy = false          // 0 walk, 1 trot, 2 canter, 3 gallop, and everything in between. where in the stride he is
+  let walkX = 0, walkY = 0, running = false, slowFor = 0, fastFor = 0, ranFor = 0, warm = 0, tongue = false, haste = 0, lastMouse = null
+  let mouseX = 0, mouseY = 0, backing = false, spent = false, idle = 0, pushed = 0, around = 0, seatYaw = 0, spot = [0, 0]
   // the "wait, what?" moment
   const cockQ = [0, 0], flips = []
   let trailX = null, trailY = null, went = null, puzzled = 0, side = 1, dazed = 0, stare = [0, 0], toYou = null
@@ -679,133 +703,113 @@ html :is(textarea,[contenteditable=""],[contenteditable=true],input:not([type=bu
     tailQ.forEach((j, i) => {
       lag(j.side, lead, 24 - i * 3, .5, .7); lead = j.side[0]
       tip = clamp(spring(j.up, tip * .6 - clamp(along * .00047, -.16, .16), 20 - i * 2, .32, dt), -.5, .6)
-      s.tail[i] = [clamp(j.side[0] - hindQ[0], -1.0, 1.0), j.up[0]]
+      s.tail[i] = [clamp(j.side[0] - hindQ[0], -.55, .55), j.up[0]]
     })
   }
 
-  // a true walk: back left, front left, back right, front right, one paw at a time. a paw is pinned to its
-  // spot until his body has passed it as far as the leg can reach, so he never takes a step he does not need,
-  // and when he stops his paws stay where they are. each back paw always lands clear of the front paw on its side
-  function walk(dt) {
-    const bx = x / unit, by = y / unit / DEPTH, sn = Math.sin(yaw), cs = Math.cos(yaw)
-    const gy = walkY / DEPTH, sp = Math.hypot(walkX, gy), go = sp > .12, mx = go ? walkX / sp : sn, my = go ? gy / sp : cs
-    // is he mostly turning, or mostly going somewhere? (.53 is how far his paws are from his middle)
-    const aside = Math.abs(gy * sn - walkX * cs)            // sidestepping counts too
-    const spin = spinQ[1], round = Math.abs(spin) * .53
-    pivot = (o.grounded || s.run < .3) && (round > (pivot ? .12 : .20) && round > (pivot ? .45 : .7) * sp || (go && Math.abs(turn(yaw, heading)) > .8) || (go && aside > (pivot ? .4 : .55) * sp))
-    if (!pivot) lastPair = -1
-    else for (const p of paw) if (p.u < 1) p.time = Math.min(p.time, .16)      // a slow step in the air must not hold up the turn
-    const reach = REACH * (1 + (o.grounded ? .7 : .4) * my * my + .25 * smooth(5, 11, sp))               // a longer stride towards or away from you
-    const far = go && !pivot ? Math.min(reach * mix(.7, 1, smooth(.1, .9, sp)), lastSteps()) : 0    // creeping along, he does not reach out as far
-    leadX += (mx * far - leadX) * ease(dt, 16); leadY += (my * far - leadY) * ease(dt, 16)
-    const home = (i, a = 0) => { const n = Math.sin(yaw + a), c = Math.cos(yaw + a); return [bx + HOME[i][0] * n - HOME[i][1] * c, by + HOME[i][0] * c + HOME[i][1] * n] }
-    const air = pivot ? clamp(.26 / Math.max(round + sp, .01), .07, .22) : go ? clamp(.66 * reach / REACH / Math.max(sp, .01), .10, .36) : .17
-    // how far each paw is ahead of its resting place, along the way he is going, and in any direction
-    const off = paw.map((p, i) => { const h = home(i), dx = p.pin[0] - h[0], dy = p.pin[1] - h[1]; return [dx * mx + dy * my, Math.hypot(dx, dy)] })
-    const pairOf = i => i >> 1, ahead = [(off[0][0] + off[1][0]) / 2, (off[2][0] + off[3][0]) / 2]
-    const next = ORDER[steps % 4], cycle = far + reach + air * sp,
-      // the front paw sets off soon enough to be gone before the back paw on its side comes down behind it
-      soon = Math.min(cycle / 4, .50 / cycle * air * sp), beatOf = i => i < 2 ? soon : cycle / 2 - soon, beat = beatOf(next)
-    // which way, and how fast, the ground spot under a paw moves on: [x, y, speed]
-    const way = i => { const [f, z] = HOME[i], wx = walkX + (f * cs + z * sn) * spin, wy = gy + (z * cs - f * sn) * spin; return [wx, wy, Math.hypot(wx, wy) || 1] }
-    const flying = paw.filter(p => p.u < 1).length
-    const lift = i => { const p = paw[i]; if (o.grounded && !paw.some((k, j) => j !== i && k.u === 1)) return; p.u = 0; p.h0 = 0; p.lead = 0; p.time = air * vary(.12); p.high = vary(.28); p.from = [...p.pin]; steps += (ORDER.indexOf(i) - steps % 4 + 4) % 4 + 1; since = 0 }   // the order carries on from here
-    let gap = beat
-    if (loose) paw.forEach((p, i) => {
-      const f = s.run > .6 ? (i < 2 ? .27 : -.40) - HOME[i][0] + mix(Math.sin(s.ph - (i % 2 ? s.split : 0)) * (i < 2 ? .56 : -.58), s.gait[i][0], s.grip) : 0, h = home(i)
-      p.pin = [h[0] + f * sn, h[1] + f * cs]; p.u = 1; since = 0
-    })
-    else if (pivot) {
-      // turning round, at any speed. each paw has its own way to go: his turn and his drift put together.
-      // he moves two opposite paws, then the other two. the ones on the side he is heading for go first and
-      // reaches further, so his paws open up instead of crossing
-      const rightward = (i, j) => { const a = way(i), b = way(j); return (a[1] + b[1]) * sn - (a[0] + b[0]) * cs > 0 }
-      const outer = [rightward(0, 1) ? 0 : 1, rightward(2, 3) ? 2 : 3], inner = [1 - outer[0], 5 - outer[1]]
-      const lag = k => Math.max(...k.map(i => { const h = home(i), w = way(i); return ((h[0] - paw[i].pin[0]) * w[0] + (h[1] - paw[i].pin[1]) * w[1]) / w[2] }))
-      let isOuter = lastPair < 0 ? true : lastPair !== outer[0]
-      const astray = k => Math.max(...k.map(i => paw[i].u === 1 ? off[i][1] : 0))
-      if (astray(isOuter ? inner : outer) > Math.max(.5, astray(isOuter ? outer : inner))) isOuter = !isOuter      // the worst placed pair first
-      const pair = isOuter ? outer : inner, mine = lag(pair), other = lag(isOuter ? inner : outer)
-      // its turn has come, or waiting any longer would make the other pair late
-      const due = nap ? (isOuter ? mine > .12 || (mine > .01 && other > .08) : mine > .20 || (mine > .08 && other > -.02)) : isOuter ? mine > .24 || (mine > .02 && other > .16) : mine > .42 || (mine > .18 && other > -.02)     // short steps round his bed
-      const hasty = Math.max(...pair.map(i => way(i)[2])) > 4 && pair.every(i => paw[i].u === 1) && flying < 3   // quick turns: the next pair is off before the last one lands
-      if ((!flying || hasty) && (due || astray(pair) > .5)) {
-        pair.forEach(lift); lastPair = pair[0]
-        pair.forEach(i => { if (paw[i].u === 1) return; const w = way(i)[2]; paw[i].lead = nap ? (isOuter ? .15 : .07) : isOuter ? clamp(.27 + .03 * w, .30, .42) : clamp(.07 + .05 * w, .10, .34); if (i > 1) paw[i].u = w < 3 ? -.3 : 0 })   // slowly, the back paw a touch later
+  // every step he takes: standing, turning on the spot, backwards, walking, trotting, running, and everything in between.
+  // his speed says which gait he is in (GAITS), the ground he covers turns the stride, and each paw goes its own way: his walk and his turn put together.
+  // a paw that has landed stays on its spot until the stride says it is time, or until it is left too far behind
+  function stride(dt) {
+    const bx = x / unit, by = y / unit / DEPTH, sn = Math.sin(yaw), cs = Math.cos(yaw), gx = vx, gy = vy / DEPTH, sp = Math.hypot(gx, gy), spin = spinQ[1]
+    const inside = (X, D) => [(X - bx) * sn + (D - by) * cs, (D - by) * sn - (X - bx) * cs], ground = (f, z) => [bx + f * sn - z * cs, by + f * cs + z * sn]      // from the ground to his own forward and side, and back
+    const side = i => Math.sign(HOME[i][1])
+    const row = Math.min(2, Math.floor(gait)), k = smooth(0, 1, gait - row), a = GAITS[row], b = GAITS[row + 1], free = o.grounded ? 0 : 1, hurried = mix(a.bounce, b.bounce, k)
+    const rest = i => [HOME[i][0] + hurried * (i < 2 ? -.06 : o.grounded ? .06 : .10), HOME[i][1]]
+    s.charge += ((running ? 1 : 0) - s.charge) * ease(dt, 9)
+
+    // sitting and lying down have poses of their own
+    if (s.sit > .6 || s.lie > .6) {
+      paw.forEach((p, i) => { p.pin = ground(...HOME[i]); p.u = 1; p.up = p.h0 = 0 })
+      s.feet = HOME.map(h => [...h, 0]); gait = still = 0; moving = false
+      s.full = s.jog = s.hop = s.canter = s.rise = s.rose = 0; s.trot += (0 - s.trot) * ease(dt, 14); s.over += (0 - s.over) * ease(dt, 9); s.sway += (0 - s.sway) * ease(dt, 14)
+      return
+    }
+
+    // which gait: his speed in body lengths says so. straight up and down a walk is hard to see, so there he steps in a clear left, right, left, right: opposite paws together
+    const wish = nap ? 0 : Math.max(gaitAt(sp), s.headOn * smooth(.5, 1.5, sp))
+    gait += clamp(wish - gait, -dt / SHIFT, dt / SHIFT)
+    const my = sp > .5 ? gy / sp : cs, LAND = a.land.map((v, i) => mix(v, b.land[i], k)), stroke = mix(a.stroke[free], b.stroke[free], k) * (1 + .3 * my * my), high = mix(a.lift, b.lift, k) + .05 * s.headOn * (1 - s.charge)
+    // which way, and how fast, each paw has to go: [forward, side, speed]
+    const go = HOME.map(([f, z]) => { const F = gx * sn + gy * cs - z * spin, Z = gy * sn - gx * cs + f * spin, n = Math.hypot(F, Z); return n > .05 ? [F / n, Z / n, n] : [1, 0, 0] })
+    const pacing = Math.max(sp, go.reduce((m, g) => m + g[2], 0) / 4)
+    // with free paws and faster than his legs can go, each paw is down for a shorter time
+    const DOWN = Math.min(mix(a.down[free], b.down[free], k), free ? 7 * stroke / Math.max(pacing, .01) : 1), rate = Math.min(9, pacing * DOWN / stroke)
+    const down = i => i < 2 ? DOWN : Math.min(.85, DOWN * (1 + mix(a.back / a.down[free], b.back / b.down[free], k))), reach = i => stroke * down(i) / DOWN          // the back paws may stay down longer, and then he travels further over them
+    const phase = (i, at = beat) => (((at - LAND[i]) % 1) + 1) % 1
+    moving = sp > .12 || Math.abs(spin) > .3
+    if (moving && still > .1 && paw.every(p => p.u === 1)) {
+      // setting off after he has really stood: he joins the stride where it fits his paws best, so none of them has to jump
+      let best = 9e9
+      for (let at = 0; at < 1; at += .04) {
+        const cost = paw.reduce((sum, p, i) => { const t = phase(i, at), q = inside(...p.pin), r = rest(i), ahead = (q[0] - r[0]) * go[i][0] + (q[1] - r[1]) * go[i][1]; return sum + (t < down(i) ? (ahead - reach(i) * (.5 - t / down(i))) ** 2 : .15 + .6 * Math.max(0, ahead)) }, 0)
+        if (cost < best) { best = cost; beat = at }
       }
-    } else if (go) {
-      since += sp * dt
-      // setting off with all four paws level, he spreads the first steps out so they do not all fall due at once
-      for (let j = 1, sum = 0; j < 4; j++) { const i = ORDER[(steps + j) % 4]; sum += beatOf(i); if (paw[i].u === 1) gap = Math.min(gap, beat * Math.max(0, reach + .10 + off[i][0]) / sum) }
-      const behind = off[next][0] < .02 && ahead[pairOf(next)] < .02 + s.brisk     // his weight has caught up with his feet
-      if (flying < (off[next][0] < -reach - .2 ? 3 : 2) && paw[next].u === 1 && behind && (since >= gap || off[next][0] < -reach - .12)) lift(next)
     }
-    // stopped with a pair of paws too far out in front (or behind): after a moment he puts them back under him
-    still = go ? 0 : still + dt
-    const worst = Math.abs(ahead[0]) > Math.abs(ahead[1]) ? 0 : 1
-    tidy = !go && !loose && still > .04 && Math.abs(ahead[worst]) > (tidy ? .05 : .10)
-    const side = k => { const h = home(k); return (paw[k].pin[1] - h[1]) * sn - (paw[k].pin[0] - h[0]) * cs }
-    // that, turning on the spot, or a sudden change of mind: the paw that is furthest out of place goes first
-    if (!loose && !pivot && paw.filter(p => p.u < 1).length < (go || tidy ? 2 : 1)) {
-      const i = off.reduce((b, v, k) => paw[k].u === 1 && v[1] > (go ? reach + .32 : tidy && pairOf(k) === worst ? .10 : still > .2 && Math.abs(side(k)) > .15 ? .15 : .50) && (b < 0 || v[1] > off[b][1]) ? k : b, -1)
-      if (i >= 0) lift(i)
+    beat = (beat + rate * dt) % 1
+    still = moving ? 0 : still + dt
+
+    const swing = i => clamp((1 - down(i)) / Math.max(rate, .01), .08, .26)
+    const lift = (p, i) => { p.u = 0; p.h0 = p.down = 0; p.at = inside(...p.pin); p.time = swing(i) * vary(.10); p.high = vary(.22) }
+    const off = paw.map((p, i) => { const q = inside(...p.pin), r = rest(i); return [q[0] - r[0], q[1] - r[1]] }), out = off.map(q => Math.hypot(...q))
+    const last = i => (o.grounded || gait < .6) && !paw.some((p, j) => j !== i && p.u === 1)          // the only paw on the ground has to stay there
+    let late = false
+    if (moving) paw.forEach((p, i) => {
+      if (p.u < 1) return
+      p.down = (p.down || 0) + dt
+      const along = off[i][0] * go[i][0] + off[i][1] * go[i][1], due = phase(i) > down(i) && along < .1 && p.down > .6 * down(i) / Math.max(rate, .01)          // while his gait changes a paw can land off the beat. it still stays for most of a step, or he would tap twice
+      const far = out[i] > (along > .1 ? reach(i) / 2 + .06 : (free ? mix(.46, .34, smooth(4, 10, Math.abs(spin))) : mix(.56, .66, hurried))) || (off[i][1] + rest(i)[1]) * side(i) < .04          // stretched, or about to cross the other leg
+      if (last(i)) late = late || out[i] > (Math.abs(spin) > 1 ? .2 : .5)          // the next one had better hurry
+      else if (due || far) lift(p, i)
+    })
+    else {
+      // stopped with a pair of paws too far out in front or behind: after a moment he puts them back under him, one after the other
+      const lean = [(off[0][0] + off[1][0]) / 2, (off[2][0] + off[3][0]) / 2], worst = Math.abs(lean[0]) > Math.abs(lean[1]) ? 0 : 1
+      tidy = still > .04 && Math.abs(lean[worst]) > (tidy ? .05 : .10)
+      const i = out.reduce((m, v, j) => paw[j].u === 1 && v > (tidy && j >> 1 === worst ? .10 : still > .2 && Math.abs(off[j][1]) > .15 ? .15 : .50) && (m < 0 || v > out[m]) ? j : m, -1)
+      if (i >= 0 && paw.filter(p => p.u < 1).length < (tidy ? 2 : 1) && !last(i)) lift(paw[i], i)
     }
+
+    const LEG = free ? mix(.60, .46, smooth(5, 12, Math.abs(spin))) : .95          // as far as a leg reaches
+    const soonest = paw.reduce((m, p, i) => p.u < 1 && (m < 0 || p.u > paw[m].u) ? i : m, -1)
     s.feet = paw.map((p, i) => {
-      let up = 0
+      let q
       if (p.u < 1) {
-        p.u = Math.min(1, p.u + dt / p.time)
-        const left = (1 - p.u) * p.time, e = smooth(0, 1, p.u)
-        // where it belongs when it lands, and a little further round so the turn carries his body over it
-        const h = home(i, clamp(spin * (left + (pivot ? 0 : .12)), -1.2, 1.2)), w = way(i), more = pivot ? p.lead / w[2] : 0
-        const to = [h[0] + leadX + walkX * left + w[0] * more, h[1] + leadY + gy * left + w[1] * more]
-        // never onto a paw that is standing there
-        paw.forEach((q, k) => {
-          if (k === i || q.u < 1) return
-          const ax = to[0] - q.pin[0], ay = to[1] - q.pin[1], n = Math.hypot(ax, ay) || 1
-          if (n < .29) { to[0] += ax / n * (.29 - n); to[1] += ay / n * (.29 - n) }
-        })
-        if (i > 1 && !pivot) {   // never onto, or past, the front paw on the same side
-          const f = paw[i - 2].pin, room = (f[0] - to[0]) * sn + (f[1] - to[1]) * cs - CLEAR
-          if (room < 0) { to[0] += room * sn; to[1] += room * cs }
-        }
-        if (i < 2 && backing) {   // going backwards it is the front paw that has to stay clear
-          const b = paw[i + 2].pin, room = (to[0] - b[0]) * sn + (to[1] - b[1]) * cs - CLEAR
-          if (room < 0) { to[0] -= room * sn; to[1] -= room * cs }
-        }
-        p.pin = p.pin.map((_, j) => mix(p.from[j], to[j], e))
-        up = Math.sin(Math.max(0, p.u) * Math.PI) * mix(.14, .18, s.brisk) * (p.high || 1) * (p.h0 ? .4 : 1) + p.h0 * (1 - Math.max(0, p.u))
-        if (p.u === 1) p.h0 = 0
-      }
-      // from the ground back into his own forward and side, never further than a leg can reach
-      const X = p.pin[0] - bx, D = p.pin[1] - by, f = X * sn + D * cs - HOME[i][0], z = D * sn - X * cs - HOME[i][1], n = Math.hypot(f, z), m = n > LEG ? LEG / n : 1; p.up = up
-      return [HOME[i][0] + f * m, HOME[i][1] + z * m, up]
+        const t = phase(i), due = !moving ? 9 : t > down(i) ? (1 - t) / Math.max(rate, .01) : p.u > .5 ? .02 : 9          // the stride sets the moment it lands, unless that takes too long
+        p.u = Math.min(1, p.u + (late && i === soonest ? dt / .04 : Math.min(dt / .07, Math.max(dt / p.time / (due < 9 ? 1.6 : 1), (1 - p.u) * Math.min(1, dt / Math.max(due, .001))))))
+        if (p.u > .985) p.u = 1
+        const left = (1 - p.u) * p.time, e = smooth(0, 1, p.u ** mix(1, .65, clamp(gait, 0, 1)))
+        // it lands as far ahead as it will be behind when it leaves again, and never further than he still has to go
+        const [f, z, v] = go[i], ahead = Math.min(reach(i) / 2, v * down(i) / Math.max(rate, .01) / 2 + .02, Math.max(0, lastSteps() - sp * left * .5) + .10 * Math.abs(spin)), r = rest(i)
+        const to = [r[0] + f * ahead, r[1] + z * ahead]
+        // never onto a paw of the same side that stands there
+        const j = i < 2 ? i + 2 : i - 2, mate = paw[j]
+        if (mate.u === 1 && !(moving && phase(j) > down(j) - .15)) { const m = inside(...mate.pin)[0]; to[0] = i < 2 ? Math.max(to[0], m + CLEAR) : Math.min(to[0], m - CLEAR) }
+        to[1] = side(i) * clamp(to[1] * side(i), .12, .46)
+        q = [mix(p.at[0], to[0], e), mix(p.at[1], to[1], e)]
+        p.up = p.u === 1 ? 0 : Math.sin(Math.max(0, p.u) ** mix(1, .7, clamp(gait, 0, 1)) * Math.PI) * high * p.high * (p.h0 ? .4 : 1) + p.h0 * (1 - p.u)
+        p.pin = ground(...q)
+      } else q = inside(...p.pin)
+      // torn away faster than he can step (a wild drag): his paws slide along, his legs do not stretch
+      const f0 = q[0] - HOME[i][0], z0 = q[1] - HOME[i][1], n0 = Math.hypot(f0, z0)
+      if (n0 > LEG) { q = [HOME[i][0] + f0 * LEG / n0, HOME[i][1] + z0 * LEG / n0]; p.pin = ground(...q); if (p.u < 1) p.at = [...q] }
+      return [...q, p.up]
     })
-    if (s.run < .3) s.ph = (steps % 4 + clamp(since / Math.max(gap, .05), 0, 1)) * TAU / 4
-    // his body settles over wherever his paws are
-    over = s.feet.reduce((a, p, i) => a + (p[0] - HOME[i][0]) / 4, 0)
-    s.over += (clamp(over, -.16, .16) * (1 - s.run) - s.over) * ease(dt, 9)
-    // his weight leans away from a lifted paw
-    const lean = s.feet.reduce((a, p, i) => a - Math.sign(HOME[i][1]) * p[2] * .14, 0)
-    s.sway += (lean * (1 - s.run) - s.sway) * ease(dt, 14)
-    loose = !o.grounded && s.run > .6 || s.sit > .6 || s.lie > .6
-  }
 
-  // a slow run. each paw lands stretched out in front, grips the ground while the body passes over it, and
-  // swings forward again. faster than about 500 px/s a paw is down for a frame or two, so the grip fades out
-  function gallop(dt, speed, goX, goY) {
-    const along = (goX * Math.sin(yaw) + goY / DEPTH * Math.cos(yaw)) * dt, HALF = .50
-    hoof.forEach((h, i) => {
-      const front = i < 2, a = (((s.ph - (i % 2 ? s.split : 0) - (front ? .80 : 1.52) * Math.PI) % TAU) + TAU) % TAU   // 0 when it lands
-      if (a < h.was - 3) { h.down = true; h.d = 0 } else if (a < h.was - .01) { h.down = a < 1.4; h.d = a / 1.4 * HALF; h.off = 1.4 }   // landed, or a new run began
-      h.was = a
-      if (h.down) { h.d += Math.max(0, along); if (h.d >= 2 * HALF || a > 3.2) { h.down = false; h.off = a; h.from = HALF - h.d } }
-      if (h.down) s.gait[i] = [HALF - h.d, 0]
-      else {
-        const k = clamp((a - h.off) / (TAU - h.off), 0, 1), e = smooth(0, 1, Math.pow(k, front ? 1.15 : 1.5))
-        s.gait[i] = [mix(h.from ?? -HALF, HALF, e), .24 * Math.sin(k * Math.PI)]
-      }
-    })
-    s.grip = 1 - smooth(14, 20, speed)
+    // his body goes along: it settles over his paws, leans away from a lifted one, and rises and falls with the stride
+    s.full = hurried; s.ph = (beat - LAND[3]) * TAU - Math.PI / 2
+    s.jog = clamp(gait, 0, 1) * (1 - s.run * s.full) * (1 - s.haul); s.hop = (o.grounded ? .35 : 1) * (.5 + .5 * Math.cos((beat * 2 - (o.grounded ? .02 : .9)) * TAU))
+    // cantering he is highest just before his back paws land, in a gallop while he stretches out: on the way from one to the other the moment slides along.
+    // quick turns keep his body calmer, or he seems to hop
+    const level = 1 - 0.6 * smooth(1.5, 5, Math.abs(spin)), later = clamp(gait - 2, 0, 1)
+    s.canter = clamp(1 - Math.abs(gait - 2), 0, 1) * (1 - s.haul) * level; s.hop *= level
+    s.rose = clamp(gait - 1, 0, 1) * (1 - s.haul); s.nod = mix(BACKBONE.nod, 1.25, later) - 4 * later * (1 - later)
+    s.rise = s.rose * level * mix(BACKBONE.rise, o.grounded ? .035 : .05, later) * Math.cos((beat - LAND[3] - mix(.96, 1.52, later)) * TAU)
+    s.trot += (s.headOn * smooth(.5, 1.5, sp) * (1 - s.charge) - s.trot) * ease(dt, 12)
+    const over = s.feet.reduce((m, p, i) => m + (p[0] - HOME[i][0]) / 4, 0), lean = s.feet.reduce((m, p, i) => m - side(i) * p[2] * .14, 0)
+    s.over += (clamp(over, -.16, .16) * (1 - s.run) - s.over) * ease(dt, 9)
+    s.sway += (lean * (1 - s.run) - s.sway) * ease(dt, 14)
+    s.feet = uncross(s.feet)
   }
 
   // small differences from step to step
@@ -821,102 +825,13 @@ html :is(textarea,[contenteditable=""],[contenteditable=true],input:not([type=bu
 
   // straight towards you or away, strides are hard to see and paws that land together look like hopping or gliding.
   // so there he steps in a clear left, right, left, right, each paw with the opposite one behind it
-  // left and right he starts running at about 400 px/s and stops below 320, up and down at about 175 and 135, in between on a diagonal
-  const RUN = { start: 5, stop: 3.9, startSide: 11.4, stopSide: 9.1 }          // on the screen, in dog units a second: about 175 and 135 px/s
-  let march = 0, charging = false, half = -1, beatNow = { rate: 1, lift: 1, sway: 1 }
-  const MARCH = { stride: .34, lift: .20 }
-  function trot(dt) {
-    const v = Math.hypot(walkX, walkY)
-    // slowly he steps, fast he really runs. he starts running later than he stops, so he does not dither
-    charging = running
-    s.charge += ((charging ? 1 : 0) - s.charge) * ease(dt, 9)
-    const along = walkX * Math.sin(yaw) + walkY * Math.cos(yaw) < 0 ? -1 : 1
-    const want = s.headOn * smooth(.5, 1.5, v) * (1 - s.charge) * (s.sit > .3 || nap ? 0 : 1)
-    s.trot += (want - s.trot) * ease(dt, want > s.trot ? 10 : 14)
-    if (s.trot < .01) { s.trot = 0; march = 0; return }
-    march = (march + dt * clamp(1.2 + .27 * v, 1.2, 3.1) * beatNow.rate) % 1
-    if (Math.floor(march * 2) !== half) { half = Math.floor(march * 2); beatNow = { rate: vary(.14), lift: vary(.25), sway: vary(.45) } }
-    s.feet = s.feet.map((p, i) => {
-      const a = (march + (i === 0 || i === 3 ? 0 : .5)) % 1, k = a / .5, up = k < 1
-      const x = up ? mix(-.5, .5, smooth(0, 1, k)) : mix(.5, -.5, k - 1), to = [HOME[i][0] + along * MARCH.stride * x, HOME[i][1] * .95, up ? MARCH.lift * beatNow.lift * Math.sin(k * Math.PI) : 0]
-      return p.map((c, j) => mix(c, to[j], s.trot))
-    })
-    s.sway += (Math.cos((march - .25) * TAU) * .028 * beatNow.sway * s.trot - s.sway) * ease(dt, 14)          // his weight over the paw that stands
-  }
-
+  // he counts as running from a canter on, and stops halfway back to a trot, so he does not dither. it is the same speed over the ground whichever way he goes:
+  // at size 72 about 345 and 290 px/s left and right, 200 and 170 up and down, where the same px are more ground
+  const RUN = { start: pace(2), stop: (pace(1) + pace(2)) / 2 }
   // his left and right paws never cross, however sharply he turns
   function uncross(feet) {
     feet.forEach((p, i) => { const k = Math.sign(HOME[i][1]); p[1] = k * clamp(p[1] * k, .10, .50) })
     return feet
-  }
-
-  // the grounded run. back left, back right, front left, front right, each down for a third of the stride, so there is
-  // always one on the ground. the stride is driven by the ground he covers, and a paw that has landed stays put
-  const LAND = [.70, .50, .20, 0], DUTY = .32
-  let beat = 0, wasRunning = false
-  function bound(dt) {
-    const bx = x / unit, by = y / unit / DEPTH, sn = Math.sin(yaw), cs = Math.cos(yaw), gx = vx, gy = vy / DEPTH, sp = Math.hypot(gx, gy)
-    const mx = sp > .5 ? gx / sp : sn, my = sp > .5 ? gy / sp : cs, spin = spinQ[1]
-    const stroke = 1.1 * (1 + .3 * my * my), stride = stroke / DUTY
-    const inside = (X, D) => [(X - bx) * sn + (D - by) * cs, (D - by) * sn - (X - bx) * cs]      // ground to his own forward and side
-    const f = mx * sn + my * cs, z = my * sn - mx * cs                                           // which way he is going, seen from him
-    const rest = i => [HOME[i][0] + (i < 2 ? -.06 : .02), HOME[i][1]]
-    const phase = (i, b = beat) => (((b - LAND[i]) % 1) + 1) % 1
-    if (!wasRunning) {
-      // breaking into a run: join the stride where it fits his paws best, so none of them has to jump
-      let best = 9e9
-      for (let b = 0; b < 1; b += .04) {
-        let cost = 0
-        paw.forEach((p, i) => {
-          const a = phase(i, b), q = inside(...p.pin), ahead = (q[0] - rest(i)[0]) * f + (q[1] - rest(i)[1]) * z
-          cost += p.u === 1 ? a < DUTY ? (ahead - stroke * (.5 - a / DUTY)) ** 2 : .15 + .6 * Math.max(0, ahead) : a < DUTY ? .5 : 0
-        })
-        if (cost < best) { best = cost; beat = b }
-      }
-      for (const p of paw) if (p.u < 1) { p.h0 = p.up || 0; p.u = 0; p.at = inside(...p.pin) }
-    }
-    const rate = clamp((sp + .5 * Math.abs(spin)) / stride, 3, 9)
-    beat = (beat + rate * dt) % 1
-    let late = false
-    const up = p => { p.u = 0; p.h0 = 0; p.at = inside(...p.pin) }
-    paw.forEach((p, i) => {
-      if (p.u < 1) return
-      const q = inside(...p.pin), a = phase(i), out = Math.hypot(q[0] - rest(i)[0], q[1] - rest(i)[1])
-      const behind = (q[0] - rest(i)[0]) * f + (q[1] - rest(i)[1]) * z < .1
-      // his turn to lift, or he has stretched as far as he can. but never the last paw on the ground
-      const alone = !paw.some((k, j) => j !== i && k.u === 1)
-      if (alone) late = out > .5                             // the next one had better hurry
-      else if (a > DUTY && behind || out > .66 || q[1] * Math.sign(HOME[i][1]) < .04) up(p)          // done, stretched, or about to cross the other leg
-    })
-    const soonest = paw.reduce((b, p, i) => p.u < 1 && (b < 0 || p.u > paw[b].u) ? i : b, -1)
-    s.feet = paw.map((p, i) => {
-      let lift = 0, q
-      if (p.u < 1) {
-        const a = phase(i), wait = a < DUTY || (late && i === soonest) ? .03 : Math.max(.001, (1 - a) / rate)
-        p.u += late && i === soonest ? dt / .04 : Math.min((1 - p.u) * Math.min(1, dt / wait), dt / .07)
-        if (p.u > .985) p.u = 1
-        const e = smooth(0, 1, Math.max(0, p.u) ** .65), ahead = Math.min(stroke / 2, sp * DUTY / rate / 2 + .02, Math.max(0, lastSteps() - sp * wait * .5)), t = clamp(spin * wait, -.5, .5)
-        let to = [rest(i)[0] + f * ahead, rest(i)[1] + z * ahead]; { const [X, Z] = to; to = [X * Math.cos(t) - Z * Math.sin(t), Z * Math.cos(t) + X * Math.sin(t)] }
-        to[1] = Math.sign(HOME[i][1]) * clamp(to[1] * Math.sign(HOME[i][1]), .12, .46)
-        q = [mix(p.at[0], to[0], e), mix(p.at[1], to[1], e)]
-        p.pin = [bx + q[0] * sn - q[1] * cs, by + q[0] * cs + q[1] * sn]
-        lift = Math.sin(p.u * Math.PI) * (p.h0 ? .06 : .17) + p.h0 * (1 - p.u)
-        if (p.u === 1) { p.h0 = 0; lift = 0 }
-      } else q = inside(...p.pin)
-      // torn away faster than he can step (a wild drag): his paws slide along, his legs do not stretch
-      const f0 = q[0] - HOME[i][0], z0 = q[1] - HOME[i][1], n0 = Math.hypot(f0, z0)
-      if (n0 > LEG) { q = [HOME[i][0] + f0 * LEG / n0, HOME[i][1] + z0 * LEG / n0]; p.pin = [bx + q[0] * sn - q[1] * cs, by + q[0] * cs + q[1] * sn]; if (p.u < 1) p.at = [...q] }
-      p.up = lift
-      return [...q, lift]
-    })
-    s.ph = (beat - .5) * TAU + Math.PI / 2
-    s.over += (0 - s.over) * ease(dt, 9); s.sway += (0 - s.sway) * ease(dt, 14)
-    loose = false; leadX = leadY = 0; still = 0; since = 0; pivot = false
-  }
-  // slowing to a walk: paws in the air come down softly, the others stay where they are
-  function unbound() {
-    for (const p of paw) if (p.u < 1) { p.h0 = p.up; p.u = 0; p.lead = 0; p.from = [...p.pin]; p.time = .12 }
-    lastPair = -1
   }
 
   // after three quick changes of direction he wonders what that was about. he never stops chasing for it:
@@ -990,21 +905,15 @@ html :is(textarea,[contenteditable=""],[contenteditable=true],input:not([type=bu
     s.brisk += (smooth(2, 7, speed) - s.brisk) * ease(dt, 10)
     // he either walks or runs. he starts running faster than he stops, so he never dithers in between
     // and a short slow moment does not end a run: he lopes through it, unless he is really stopping
-    // up and down the screen, running is decided by how fast it looks, so the state, the tongue and his legs always agree
-    const shown = Math.hypot(walkX, walkY), upDown = s.headOn
-    slowFor = speed < mix(RUN.stopSide, 6.8, upDown) || shown < RUN.stop * upDown ? slowFor + dt : 0
+    slowFor = speed < RUN.stop ? slowFor + dt : 0
     // a short spurt to catch up when he sets off is not a run yet, unless it is a real sprint
-    fastFor = speed > mix(RUN.startSide, 8.5, upDown) && shown > RUN.start * upDown ? fastFor + dt : 0
-    running = running ? slowFor < (speed < 2.2 ? .06 : .40) : (fastFor > .14 || speed > 17) && !(o.grounded && backing) && !(grip && grip[0] * vx + grip[1] * vy < 0)
+    fastFor = speed > RUN.start ? fastFor + dt : 0
+    running = running ? slowFor < (speed < 2.2 && !(haste > RUN.start) ? .06 : .40) : (fastFor > .14 || speed > 17) && !backing && !(grip && grip[0] * vx + grip[1] * vy < 0)
     if (running) ranFor += dt
     s.run += ((running ? 1 : 0) - s.run) * ease(dt, running ? 24 : 14)
     s.sit += ((sitting && !nap ? 1 : 0) - s.sit) * ease(dt, sitting && !nap ? 8 : nap ? 14 : 18)
-    if (!o.grounded && ran < .3 && s.run >= .3) s.ph = -.3                // every run starts with a push into a long stretch
-    if (!o.grounded) s.ph = (s.ph + dt * clamp(12 + speed * .5, 12, 25) * (1 + 0.22 * (Math.min(s.split, 1.6) - .55) / 1.05) * smooth(.3, .6, s.run)) % TAU
-    if (o.grounded) stretch = Math.max(...paw.map((p, i) => p.u === 1 ? Math.hypot(s.feet[i][0] - HOME[i][0], s.feet[i][1] - HOME[i][1]) : 0))
-    const feetDone = () => { s.feet = uncross(s.feet); trot(dt) }
-    if (!o.grounded) { walk(dt); feetDone(); gallop(dt, speed, goX, goY) }
-    else { if (running) bound(dt); else { if (wasRunning) unbound(); walk(dt) } feetDone(); wasRunning = running }
+    stretch = Math.max(...paw.map((p, i) => p.u === 1 ? Math.hypot(s.feet[i][0] - HOME[i][0], s.feet[i][1] - HOME[i][1]) : 0))
+    stride(dt)
     loosen(dt); wonder(dt, tapping)
     if (ran > .45 && s.run <= .45) { dipQ[1] += 2.6 * smooth(.1, .8, ranFor) * (1 - s.haul); ranFor = 0 }          // he lands, and his legs take the weight
 
@@ -1026,8 +935,8 @@ html :is(textarea,[contenteditable=""],[contenteditable=true],input:not([type=bu
     s.look[1] += (tilt - s.look[1]) * ease(dt, 8)
 
     s.haul += ((grabbed ? 1 : 0) - s.haul) * ease(dt, grabbed ? 18 : 9)
-    s.split += (mix(mix(.55, 1.60, o.grounded ? 0 : s.headOn), Math.PI, o.grounded ? 0 : s.haul) - s.split) * ease(dt, s.run < .1 ? 60 : grabbed ? 20 : 7)
     s.headOn = nap ? 0 : smooth(.55, .95, Math.abs(Math.cos(yaw)))
+    s.flow += ((o.grounded ? 0 : (1 - s.headOn) * (1 - s.haul)) - s.flow) * ease(dt, 12)          // straight up and down, and while dragging, he has a run of his own
     const cam = camera(yaw), both = s.paws[0].live && s.paws[1].live ? 1 : 0
     let aimed = 0, far = 0
     s.paws.forEach((p, i) => {
@@ -1099,4 +1008,4 @@ html :is(textarea,[contenteditable=""],[contenteditable=true],input:not([type=bu
 }
 
 /* used by the pose sheet when checking the drawing by eye */
-export const _internals = { pose, camera, painter, PITCH }
+export const _internals = { pose, camera, painter, PITCH, GAITS, BODY, gaitAt }

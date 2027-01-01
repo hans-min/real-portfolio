@@ -72,10 +72,10 @@ def main():
     with sync_playwright() as pw:
         b = pw.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"])
         for seed in range(first, first + many):
-            for opt in ({}, {"grounded": True}):
+            for opt in ({"grounded": False}, {"grounded": True}):
                 p = b.new_page(viewport={"width": 1200, "height": 760}); p.on("pageerror", lambda e: print("PAGE ERROR", e)); p.add_init_script(CLOCK); p.goto(f"http://127.0.0.1:{srv.server_port}/")
                 t = p.evaluate(PLAY, [seed, opt]); wrong += bool(t)
-                for line in t: print(f"seed {seed} {'grounded' if opt else 'normal'}: {line}")
+                for line in t: print(f"seed {seed} {'grounded' if opt['grounded'] else 'paws free'}: {line}")
                 p.close()
         b.close()
     print(f"{many * 2 - wrong} of {many * 2} lives without trouble"); raise SystemExit(bool(wrong))
